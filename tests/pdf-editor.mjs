@@ -25,7 +25,7 @@ try{
  await p.waitForFunction(()=>typeof document.querySelector('#file').onchange==='function');await assertEmpty()
  const file=(page,buffer)=>page.setInputFiles('#file',{name:'fixture.pdf',mimeType:'application/pdf',buffer})
  await p.waitForFunction(()=>typeof document.querySelector('#file').onchange==='function');await file(p,fixture);await p.waitForFunction(()=>document.querySelector('#status').textContent.startsWith('Ready'))
- assert.equal(await p.locator('#landing').isVisible(),false);assert.equal(await p.locator('#change-file').isVisible(),true)
+ assert.equal(await p.locator('#landing').isVisible(),false);assert.equal(await p.locator('#file-tools summary').isVisible(),true);assert.equal(await p.locator('#change-file').isVisible(),false)
  assert.equal(await p.getByRole('button',{name:'Download PDF'}).isVisible(),true)
  assert.equal(await p.locator('#style-tools').isVisible(),false)
  const insert=p.locator('#insert-tools summary')
@@ -49,7 +49,7 @@ try{
   await click('#undo');await marks.dblclick({position:target})
  }else{
   await click('#remove');assert.equal(await p.locator('#remove').isDisabled(),true);await click('#undo')
-  await marks.scrollIntoViewIfNeeded();const r=await marks.boundingBox();await p.touchscreen.tap(r.x+target.x,r.y+target.y);await click('#edit')
+  await marks.scrollIntoViewIfNeeded();const r=await marks.boundingBox();await p.touchscreen.tap(r.x+target.x,r.y+target.y);if(!await inline.isVisible())await click('#edit')
  }
  assert.equal(await inline.inputValue(),'First draft')
  await inline.fill('MM Edited');await inline.press('Enter')

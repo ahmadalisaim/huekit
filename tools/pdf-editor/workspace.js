@@ -4,34 +4,8 @@ export function createWorkspace({pageState, jump, move, pageView, render}) {
  const $=id=>document.getElementById(id)
  const pagePanel=$('page-panel'),findPanel=$('find-panel'),thumbs=$('thumbs'),layer=$('find-layer'),query=$('find-query')
  let identity,orderKey='',signature='',observer,cache=new Map(),matches=[], active=-1, searchRun=0, layerRun=0, debounce,dragId
- const mobile=()=>matchMedia('(max-width:820px)').matches
- const visible=panel=>!panel.hidden
- const config=[[pagePanel,$('page-panel-toggle'),$('pages-dismiss')],[findPanel,$('find-toggle'),$('find-dismiss')]]
- function panel(target,open,restore=false){
-  const [,button]=config.find(([p])=>p===target)
-  if(open&&mobile())for(const [other] of config)if(other!==target)panel(other,false)
-  target.hidden=!open;button.setAttribute('aria-expanded',String(open))
-  if(target===pagePanel&&open)showPages()
-  if(target===findPanel){
-   if(open){query.focus();drawCurrent()}
-   else{layerRun++;layer.replaceChildren()}
-  }
-  if(restore)button.focus({preventScroll:true})
-  render()
- }
- for(const [target,button,dismiss] of config){
-  button.onclick=()=>panel(target,target.hidden)
-  dismiss.onclick=()=>panel(target,false,true)
- }
- document.addEventListener('keydown',e=>{
-  if(e.defaultPrevented)return
-  if(e.key==='Escape'){
-   const open=config.find(([p])=>visible(p)&&p.contains(document.activeElement))??config.find(([p])=>visible(p))
-   if(open){e.preventDefault();panel(open[0],false,true)}
-  }
- })
  function showPages(){
-  if(!visible(pagePanel))return
+  if(!identity)return
   const {rows,index}=pageState(),key=rows.map(row=>row.id+':'+row.angle).join('|')
   if(key!==signature){
    signature=key;observer?.disconnect();thumbs.replaceChildren()
@@ -46,7 +20,7 @@ export function createWorkspace({pageState, jump, move, pageView, render}) {
     const b=document.createElement('button');b.className='thumb';b.dataset.index=i;b.dataset.pageId=row.id;b.draggable=true
     const c=document.createElement('canvas');c.width=83;c.height=100;c.setAttribute('aria-hidden','true')
     b.append(c,document.createTextNode('Page '+(i+1)))
-    b.onclick=()=>{jump(row.id);if(mobile())panel(pagePanel,false,true)}
+    b.onclick=()=>jump(row.id)
     b.onkeydown=async e=>{
      if(e.key==='ArrowDown'||e.key==='ArrowUp'){
       e.preventDefault();const delta=e.key==='ArrowDown'?1:-1
@@ -124,9 +98,10 @@ export function createWorkspace({pageState, jump, move, pageView, render}) {
   $('find-count').textContent=(active+1)+' of '+matches.length+' matches'
   ;[...$('find-results').children].forEach((b,j)=>b.setAttribute('aria-current',String(j===active)))
   const target=matches[active]
-  if(scroll){if(mobile())panel(findPanel,false,true);jump(target.id,true)}
+  if(scroll)jump(target.id,true)
   else drawCurrent()
  }
+ findPanel.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();query.value='';clearTimeout(debounce);search();$('marks').focus({preventScroll:true})}})
  query.addEventListener('input',()=>{clearTimeout(debounce);searchRun++;debounce=setTimeout(search,170)})
  query.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();if(matches.length)select(active+(e.shiftKey?-1:1),true);else{clearTimeout(debounce);search()}}})
  $('find-prev').onclick=()=>select(active-1,true);$('find-next').onclick=()=>select(active+1,true)
@@ -135,7 +110,6 @@ export function createWorkspace({pageState, jump, move, pageView, render}) {
   layer.replaceChildren();delete layer.dataset.scale;delete layer.dataset.pageId
   const {rows,index,scale}=pageState(),row=rows[index]
   if(!row||!scale||!matches.some(m=>m.id===row.id))return
-  if(!visible(findPanel)&&!scrolling)return
   try{
    const [{p,rotation},content]=await Promise.all([pageView(row),lookup(row)])
    if(run!==layerRun||!content)return
@@ -168,7 +142,7 @@ export function createWorkspace({pageState, jump, move, pageView, render}) {
   const {document:next,rows}=pageState()
   if(identity!==next){
    identity=next;cache.clear();searchRun++;layerRun++;matches=[];active=-1;signature='';query.value='';layer.replaceChildren();renderMatches('')
-   for(const [p,b] of config){p.hidden=true;b.setAttribute('aria-expanded','false')}
+   observer?.disconnect();thumbs.replaceChildren();clearTimeout(debounce)
   }
   const old=matches.length
   const ids=new Map(rows.map((row,i)=>[row.id,i]))

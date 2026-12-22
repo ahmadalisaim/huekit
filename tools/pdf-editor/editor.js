@@ -8,7 +8,7 @@ const $=id=>document.getElementById(id), ctx=id=>$(id).getContext('2d')
 let pages=[], blankDoc, doc, docTask, bytes, fname='', num=1, zoom=1, vp, k=1, marks=[], selected=null, past=[], future=[], gesture, renderId=0, job, opening=false, exporting=false
 const active=()=>pages[num-1], pics=new Map(), current=()=>marks.filter(m=>m.page===active()?.id), chosen=()=>marks.find(m=>m.id===selected)
 const say=s=>{$('status').textContent=s;$('status').hidden=!s}, limit=(x,a,b)=>Math.max(a,Math.min(x,b))
-function controls(){const inactive=!doc||opening||exporting;const style=mode||chosen()?.kind;const inkTools=['text','typed','rectangle','ellipse','segment','arrow','line','strike'];$('style-tools').hidden=inactive||!inkTools.includes(style);$('font-control').hidden=!['text','typed'].includes(style);for(const d of document.querySelectorAll('.tool-drop')){d.querySelector('summary').setAttribute('aria-disabled',String(inactive));if(inactive)d.open=false}document.querySelector('.selection-actions').hidden=inactive||!chosen();for(const e of document.querySelectorAll('.tool-strip button,.tool-strip input,#page-tools button'))e.disabled=inactive;for(const [id,d] of Object.entries({prev:num<=1,next:!doc||num>=pages.length,earlier:num<=1,later:num>=pages.length,'delete-page':pages.length<=1,undo:!past.length,redo:!future.length,remove:!chosen(),edit:!['text','typed'].includes(chosen()?.kind),plus:zoom>=2,minus:zoom<=.5,export:exporting||opening||!doc}))$(id).disabled=inactive||!!d}
+function controls(){$('file-tools').hidden=!doc;const inactive=!doc||opening||exporting;const style=mode||inline?.kind||chosen()?.kind;const inkTools=['text','typed','rectangle','ellipse','segment','arrow','line','strike'];$('style-tools').hidden=inactive||!inkTools.includes(style);$('font-control').hidden=!['text','typed'].includes(style);for(const d of document.querySelectorAll('.tool-drop')){d.querySelector('summary').setAttribute('aria-disabled',String(inactive));if(inactive)d.open=false}document.querySelector('.selection-actions').hidden=inactive||!!mode||!!inline||!chosen();for(const e of document.querySelectorAll('.tool-strip button,.tool-strip input,#page-tools button'))e.disabled=inactive;for(const [id,d] of Object.entries({prev:num<=1,next:!doc||num>=pages.length,earlier:num<=1,later:num>=pages.length,'delete-page':pages.length<=1,undo:!past.length,redo:!future.length,remove:!chosen(),edit:!['text','typed'].includes(chosen()?.kind),plus:zoom>=2,minus:zoom<=.5,export:exporting||opening||!doc}))$(id).disabled=inactive||!!d}
 const state=()=>structuredClone({marks,pages,num});
 function save(){past.push(state());if(past.length>75)past.shift();future=[]}
 function history(a,b){if(!a.length)return;b.push(state());({marks,pages,num}=a.pop());selected=null;render()}
@@ -51,7 +51,6 @@ $('edit').onclick=editSelected
 $('marks').ondblclick=()=>{if(!inline)editSelected()}
 function begin(x,y,kind,old){
  if(inline)inline.finish()
- arm(null)
  const view=vp,pageNum=active().id
  const field=document.createElement('input')
  field.id='inline-text';field.setAttribute('aria-label',kind==='typed'?'Type signature on page':'Type text on page')
@@ -76,7 +75,7 @@ function begin(x,y,kind,old){
   paint()
   say(cancel?'Text entry cancelled.': 'Ready. Select added text and choose Edit selected text to change it.')
  }
- inline={field,finish,old};paint()
+ inline={field,finish,old,kind};arm(null);paint()
  field.addEventListener('keydown',e=>{if(e.key==='Escape'||e.key==='Enter'){e.preventDefault();finish(e.key==='Escape');$('marks').focus({preventScroll:true})}})
  field.addEventListener('blur',()=>finish())
  $('sheet').append(field);field.focus({preventScroll:true});field.select()

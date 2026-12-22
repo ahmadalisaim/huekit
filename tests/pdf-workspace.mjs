@@ -20,18 +20,21 @@ try{
   await page.setInputFiles('#file',fixture)
   await page.waitForFunction(()=>document.querySelector('#status').textContent.startsWith('Ready'))
   const count=async target=>page.waitForFunction(i=>document.querySelector('#counter').textContent===i,target)
-  await page.click('#page-panel-toggle');await page.locator('.thumb').nth(2).waitFor()
+  for(const id of ['page-panel','find-panel'])assert.equal(await page.locator('#'+id).isVisible(),true)
+  assert.equal(await page.locator('#page-panel-toggle,#find-toggle').count(),0)
+  const [pagesBox,viewBox,findBox]=await Promise.all(['#page-panel','.pdf-workspace>.view','#find-panel'].map(s=>page.locator(s).boundingBox()))
+  if(width>820){assert.ok(pagesBox.x+pagesBox.width<=viewBox.x+1);assert.ok(viewBox.x+viewBox.width<=findBox.x+1)}
+  else{assert.ok(pagesBox.y+pagesBox.height<=findBox.y+1);assert.ok(findBox.y+findBox.height<=viewBox.y+1)}
+  const fileMenu=page.locator('#file-tools summary');await fileMenu.press('Enter');assert.equal(await page.locator('#close-file').isVisible(),true);await page.keyboard.press('Escape');assert.equal(await page.locator('#close-file').isVisible(),false)
+  await page.locator('.thumb').nth(2).waitFor()
   await page.locator('.thumb').nth(1).click();await count('2 / 3')
-  if(width<600)assert.equal(await page.locator('#page-panel').isVisible(),false)
-  else{
+  {
    await page.locator('.thumb[aria-current=true]').filter({hasText:'Page 2'}).waitFor()
    await page.locator('.thumb').nth(1).press('Alt+ArrowUp');await count('1 / 3')
    await page.click('#undo');await count('2 / 3')
-   await page.click('#pages-dismiss')
   }
-  await page.click('#find-toggle')
   const search=page.getByRole('searchbox',{name:'Search source text'})
-  assert.equal(await search.evaluate(e=>document.activeElement===e),true)
+  assert.equal(await search.isVisible(),true)
   await search.fill('NEEDLE')
   await page.waitForFunction(()=>document.querySelector('#find-count').textContent==='1 of 2 matches')
   assert.equal(await page.locator('.find-result').count(),2)
@@ -45,18 +48,16 @@ try{
    return {x:(hit.x-sheet.x)/sheet.width,y:(hit.y-sheet.y)/sheet.height,w:hit.width/sheet.width,h:hit.height/sheet.height}
   }
   const h=await relative();assert.ok(h.x>.27&&h.x<.50&&h.y>.16&&h.y<.24,JSON.stringify(h))
-  if(width<600)await page.click('#find-toggle')
   await page.click('#find-next');await count('2 / 3')
   await page.waitForFunction(()=>document.querySelector('#find-layer').dataset.pageId==='2')
   await highlight.waitFor()
   const rotated=await relative();assert.ok(rotated.x>.74&&rotated.x<.86&&rotated.y>.26&&rotated.y<.5,JSON.stringify(rotated))
-  if(width<600)await page.click('#find-toggle')
   const previousScale=await page.locator('#find-layer').getAttribute('data-scale')
   await page.click('#plus');await page.waitForFunction(s=>{const layer=document.querySelector('#find-layer');return layer.dataset.scale&&layer.dataset.scale!==s&&layer.querySelector('.find-hit.active')},previousScale)
   const zoomed=await relative();assert.ok(Math.abs(rotated.x-zoomed.x)<.02&&Math.abs(rotated.y-zoomed.y)<.02)
   await search.fill('no-such-index-term');await page.waitForFunction(()=>document.querySelector('#find-count').textContent==='No matches')
   assert.equal(await highlight.count(),0)
-  await search.press('Escape');assert.equal(await page.locator('#find-panel').isVisible(),false);assert.equal(await page.locator('#find-toggle').evaluate(e=>e===document.activeElement),true)
+  await search.press('Escape');assert.equal(await search.inputValue(),'');assert.equal(await search.isVisible(),true);assert.equal(await page.locator('#marks').evaluate(e=>e===document.activeElement),true)
   await page.click('#minus');await page.click('#text')
   const canvas=page.locator('#marks');await canvas.scrollIntoViewIfNeeded();const box=await canvas.boundingBox()
   await canvas.click({position:{x:box.width*.24,y:box.height*.38}})
@@ -70,6 +71,9 @@ try{
   await page.click('#undo')
   if(width>=600){const target=await canvas.boundingBox();await canvas.click({button:'right',position:{x:target.width*.24+4,y:target.height*.38+4}});const menu=page.getByRole('menu',{name:'Added item actions'});assert.deepEqual(await menu.getByRole('menuitem').allTextContents(),['Delete']);await page.keyboard.press('Escape')}
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+  page.on('dialog',d=>d.accept());await fileMenu.click();const choice=page.waitForEvent('filechooser');await page.locator('#change-file').click();await (await choice).setFiles({...fixture,name:'replacement.pdf'});await page.waitForFunction(()=>document.querySelector('#name').textContent==='replacement.pdf'&&document.querySelector('#status').textContent.startsWith('Ready'))
+  for(const id of ['page-panel','find-panel'])assert.equal(await page.locator('#'+id).isVisible(),true)
+  await fileMenu.click();await page.locator('#close-file').click();await page.locator('#landing').waitFor();assert.equal(await old.isVisible(),false);assert.equal(await fileMenu.isVisible(),false)
   assert.deepEqual(errors,[]);assert.deepEqual(bad,[]);await page.close();console.log(width+'px: thumbnail navigation, find count/jump, rotated/zoomed source highlights, idle/mobile and privacy passed')
  }
 } finally {await browser.close()}
