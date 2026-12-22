@@ -29,3 +29,11 @@ The build produces `dist/`. Serve it with an HTTP static host that serves direct
 ## Add a tool
 
 Give each tool its own directory in `tools/` with an `index.html`. Register the route in `tools/catalog.js` and add it to the build inputs in `vite.config.js`. Keep tool-specific file handling and styles inside the tool's own page; verify local and production navigation and check the new tool at a mobile width before publishing.
+
+## PDF Editor
+
+Open **PDF Editor** from the HueKit catalog or visit `/tools/pdf-editor/`. Open a local PDF (up to 100 MB), choose a markup tool, then drag the new mark into position. Drag its lower-right handle to resize, or focus the page and use the arrow keys to nudge. Move between pages, zoom, undo/redo, and download an edited copy. Typed/drawn signatures and PNG/JPEG images are supported.
+
+Everything runs locally in the browser. The original page content is retained; new marks are embedded as transparent images. This is not a native text rewriter, secure redaction tool, certificate signer, or interactive form designer. Password-protected files are unsupported. Saving can invalidate existing digital signatures. Unsaved marks are discarded when the tab closes.
+
+With the dev server running, run `node tests/pdf-editor.mjs http://127.0.0.1:5175/` (adjust the port as needed) to test on desktop and mobile layouts.

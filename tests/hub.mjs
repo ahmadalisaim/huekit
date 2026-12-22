@@ -28,6 +28,7 @@ try {
     await card.click()
     assert.equal(page.url(), new URL('tools/hue-pdf/', home).href)
     await page.getByRole('heading', { name: 'PDF Color Editor' }).waitFor()
+    await page.waitForFunction(() => typeof document.querySelector('#sample')?.onclick === 'function')
     await page.getByRole('button', { name: 'Try a sample PDF' }).click()
     await page.waitForFunction(() => document.querySelector('#counter').textContent.trim() === '1 / 3')
     assert.ok(await page.getByRole('button', { name: 'Download PDF' }).isEnabled())

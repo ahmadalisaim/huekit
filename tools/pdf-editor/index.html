@@ -1,0 +1,14 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>PDF Editor | HueKit</title><link rel="icon" href="/hub-mark.svg"><link rel="stylesheet" href="./editor.css"></head><body>
+<header><a href="../../">← HueKit</a><span> / Document tools</span></header>
+<main><p class="eyebrow">HUEKIT · DOCUMENT STUDIO</p><h1>PDF Editor</h1><p class="lead">Mark up, sign and save a copy. Your file stays in this browser.</p>
+<div id="drop"><strong>Drop a PDF here</strong><span> or </span><label class="btn">Choose PDF<input id="file" disabled type="file" accept="application/pdf,.pdf"></label></div>
+<p id="status" role="status">No document open.</p>
+<section id="studio" hidden><div class="top"><strong id="name"></strong><button id="export" class="primary">Download edited PDF</button></div>
+<div class="layout"><aside><h2>Markup tools</h2><label>Text or typed signature<input id="words" value="Your text" maxlength="160" autocomplete="off"></label>
+<div class="row"><label>Ink<input id="color" type="color" value="#35266b"></label><label>Size (pt)<input id="size" type="number" value="18" min="5" max="96"></label></div>
+<div class="grid"><button id="text">Add text</button><button id="typed">Type signature</button><button id="draw">Draw signature</button><button id="highlight">Highlight</button><button id="rectangle">Rectangle</button><button id="picture">Add image</button></div><input hidden id="img" type="file" accept="image/png,image/jpeg">
+<p>Drag a mark to move it. Drag its lower-right handle to resize. Use arrow keys to nudge a selected mark.</p><div class="grid"><button id="undo">Undo</button><button id="redo">Redo</button><button id="remove">Delete mark</button></div></aside>
+<div class="view"><nav><button id="prev" aria-label="Previous page">‹</button><span id="counter"></span><button id="next" aria-label="Next page">›</button><button id="minus" aria-label="Zoom out">−</button><span id="scale"></span><button id="plus" aria-label="Zoom in">+</button></nav>
+<div class="scroll"><div id="sheet"><canvas id="page"></canvas><canvas id="marks" tabindex="0" aria-label="Document marks; arrow keys move the selected mark"></canvas></div></div></div></div></section>
+<p class="fine">Adds visible marks, not certified signatures or secure redactions. Original page text is not replaced. Editing a signed file can invalidate its existing signatures.</p></main>
+<dialog id="pad"><h2>Draw your signature</h2><canvas id="ink" width="600" height="200"></canvas><div class="row"><button id="clear">Clear</button><button id="cancel">Cancel</button><button id="accept" class="primary">Use signature</button></div></dialog><script type="module" src="./editor.js"></script></body></html>
