@@ -6,8 +6,8 @@ pdf.GlobalWorkerOptions.workerSrc=worker
 const $=id=>document.getElementById(id), ctx=id=>$(id).getContext('2d')
 let pages=[], blankDoc, doc, docTask, bytes, fname='', num=1, zoom=1, vp, k=1, marks=[], selected=null, past=[], future=[], gesture, renderId=0, job, opening=false, exporting=false
 const active=()=>pages[num-1], pics=new Map(), current=()=>marks.filter(m=>m.page===active()?.id), chosen=()=>marks.find(m=>m.id===selected)
-const say=s=>{$('status').textContent=s}, limit=(x,a,b)=>Math.max(a,Math.min(x,b))
-function controls(){for(const [id,d] of Object.entries({prev:num<=1,next:!doc||num>=pages.length,earlier:num<=1,later:num>=pages.length,'delete-page':pages.length<=1,undo:!past.length,redo:!future.length,remove:!chosen(),edit:!['text','typed'].includes(chosen()?.kind),plus:zoom>=2,minus:zoom<=.5,export:exporting||opening||!doc}))$(id).disabled=!!d}
+const say=s=>{$('status').textContent=s;$('status').hidden=!s}, limit=(x,a,b)=>Math.max(a,Math.min(x,b))
+function controls(){const inactive=!doc||opening||exporting;for(const e of document.querySelectorAll('.tool-strip button,.tool-strip input,#page-tools button'))e.disabled=inactive;for(const [id,d] of Object.entries({prev:num<=1,next:!doc||num>=pages.length,earlier:num<=1,later:num>=pages.length,'delete-page':pages.length<=1,undo:!past.length,redo:!future.length,remove:!chosen(),edit:!['text','typed'].includes(chosen()?.kind),plus:zoom>=2,minus:zoom<=.5,export:exporting||opening||!doc}))$(id).disabled=inactive||!!d}
 const state=()=>structuredClone({marks,pages,num});
 function save(){past.push(state());if(past.length>75)past.shift();future=[]}
 function history(a,b){if(!a.length)return;b.push(state());({marks,pages,num}=a.pop());selected=null;render()}
@@ -31,7 +31,7 @@ async function render(){if(!doc)return;const seq=++renderId;if(job){job.cancel()
  k=limit(room/vp.width,.08,1.45)*zoom;const factor=Math.min(2,devicePixelRatio||1,3000/(Math.max(vp.width,vp.height)*k));const view=p.getViewport({scale:k*factor,rotation});for(const id of ['page','marks']){const c=$(id);c.width=Math.max(1,Math.round(view.width));c.height=Math.max(1,Math.round(view.height));c.style.width=vp.width*k+'px';c.style.height=vp.height*k+'px'}
  $('counter').textContent=num+' / '+pages.length;$('scale').textContent=Math.round(zoom*100)+'%';paint();job=p.render({canvasContext:ctx('page'),viewport:view});try{await job.promise}catch(e){if(e.name!=='RenderingCancelledException')say('Page preview failed: '+e.message)}}
 async function openFile(f){if(!f||opening||exporting)return;if(f.size>100*1024*1024){say('Choose a PDF under 100 MB.');return}if(marks.length&&!confirm('Discard the current marks and open another PDF?'))return
- opening=true;controls();let candidate;try{const data=new Uint8Array(await f.arrayBuffer());candidate=pdf.getDocument({data:data.slice(),isEvalSupported:false});const nextDoc=await candidate.promise;await nextDoc.getPage(1);const old=docTask;doc=nextDoc;docTask=candidate;candidate=null;bytes=data;fname=f.name;pages=Array.from({length:doc.numPages},(_,i)=>({id:i+1,index:i+1,angle:0}));num=zoom=1;selected=null;marks=[];past=[];future=[];pics.clear();$('studio').hidden=false;$('name').textContent=f.name;await render();if(old)await old.destroy();say('Ready. Add a mark, then drag it into position.')}catch(e){if(candidate)await candidate.destroy();say(e.name==='PasswordException'?'Password-protected files are not supported.':'Cannot open this PDF: '+e.message)}finally{opening=false;controls()}}
+ opening=true;controls();let candidate;try{const data=new Uint8Array(await f.arrayBuffer());candidate=pdf.getDocument({data:data.slice(),isEvalSupported:false});const nextDoc=await candidate.promise;await nextDoc.getPage(1);const old=docTask;doc=nextDoc;docTask=candidate;candidate=null;bytes=data;fname=f.name;pages=Array.from({length:doc.numPages},(_,i)=>({id:i+1,index:i+1,angle:0}));num=zoom=1;selected=null;marks=[];past=[];future=[];pics.clear();$('studio').hidden=false;$('landing').hidden=true;$('name').textContent=f.name;await render();if(old)await old.destroy();say('Ready. Add a mark, then drag it into position.')}catch(e){if(candidate)await candidate.destroy();say(e.name==='PasswordException'?'Password-protected files are not supported.':'Cannot open this PDF: '+e.message)}finally{opening=false;controls()}}
 $('file').onchange=e=>{openFile(e.target.files[0]);e.target.value=''};for(const ev of ['dragover','drop'])$('drop').addEventListener(ev,e=>{e.preventDefault();if(ev==='drop')openFile(e.dataTransfer.files[0])})
 for(const [id,delta] of [['prev',-1],['next',1]])$(id).onclick=()=>{num=limit(num+delta,1,pages.length);selected=null;render()}
 for(const [id,d] of [['minus',-.25],['plus',.25]])$(id).onclick=()=>{zoom=limit(zoom+d,.5,2);render()}
@@ -85,7 +85,7 @@ for(const kind of Object.keys(presets))$(kind).onclick=()=>arm(mode===kind?null:
 function place(x,y){const kind=mode;if(['text','typed'].includes(kind)){begin(x,y,kind);return}arm(null);if(kind==='picture'&&pending){add(pending,[x,y]);pending=null;return}const preset=presets[kind];if(!preset)return;let url,value;if(kind==='note'||kind==='dropdown'){const input=prompt(kind==='note'?'Note text':'Dropdown choices, separated by commas');if(!input?.trim())return;value=kind==='note'?input.trim().slice(0,2000):[...new Set(input.split(',').map(s=>s.trim()).filter(Boolean))].slice(0,30);if(!value.length)return}if(kind==='link'){const input=prompt('Link destination: https:// URL, or # followed by a page number');if(!input)return;if(/^#[0-9]+$/.test(input)&&pages[+input.slice(1)-1]){url={page:pages[+input.slice(1)-1].id}}else try{const u=new URL(input);if(!['http:','https:'].includes(u.protocol))throw Error();url=u.href}catch{say('Enter a valid HTTP or HTTPS link.');return}}add({kind,url,value,...preset},[x,y])}
 function remove(){if(!chosen())return;save();marks=marks.filter(m=>m.id!==selected);selected=null;paint()}$('remove').onclick=remove
 function pos(e){const r=$('marks').getBoundingClientRect();return [(e.clientX-r.left)*vp.width/r.width,(e.clientY-r.top)*vp.height/r.height]}
-$('marks').onpointerdown=e=>{const [x,y]=pos(e);if(mode){e.preventDefault();if(['highlight','line','strike'].includes(mode)){region={x,y,kind:mode,end:[x,y]};document.getElementById("marks").setPointerCapture(e.pointerId)}else place(x,y);return}const old=chosen();let resize=old&&Math.abs(old.x+old.w-x)<11/k&&Math.abs(old.y+old.h-y)<11/k;const m=resize?old:current().reverse().find(a=>x>=a.x&&x<=a.x+a.w&&y>=a.y&&y<=a.y+a.h);selected=m?.id??null;if(m){gesture={x,y,old:{...m},resize,saved:false};$('marks').setPointerCapture(e.pointerId)}paint()}
+$('marks').onpointerdown=e=>{if(e.button!==0)return;const [x,y]=pos(e);if(mode){e.preventDefault();if(['highlight','line','strike'].includes(mode)){region={x,y,kind:mode,end:[x,y]};document.getElementById("marks").setPointerCapture(e.pointerId)}else place(x,y);return}const old=chosen();let resize=old&&Math.abs(old.x+old.w-x)<11/k&&Math.abs(old.y+old.h-y)<11/k;const m=resize?old:current().reverse().find(a=>x>=a.x&&x<=a.x+a.w&&y>=a.y&&y<=a.y+a.h);selected=m?.id??null;if(m){gesture={x,y,old:{...m},resize,saved:false};$('marks').setPointerCapture(e.pointerId)}paint()}
 $('marks').onpointermove=e=>{if(region){region.end=pos(e);paint();return}if(!gesture)return;const [x,y]=pos(e),{old,resize}=gesture,dx=x-gesture.x,dy=y-gesture.y,m=chosen();if(!m||(!dx&&!dy))return;if(!gesture.saved){save();gesture.saved=true}if(resize){m.w=limit(old.w+dx,4,vp.width-m.x);m.h=limit(old.h+dy,4,vp.height-m.y)}else{m.x=limit(old.x+dx,0,vp.width-m.w);m.y=limit(old.y+dy,0,vp.height-m.h)}paint()}
 function regionBox(r){const X=limit(r.end[0],0,vp.width),Y=limit(r.end[1],0,vp.height);return {x:Math.min(r.x,X),y:Math.min(r.y,Y),w:Math.abs(X-r.x),h:Math.abs(Y-r.y)}}
 $('marks').onpointerup=()=>{gesture=null;if(region){const r=region,d=regionBox(r);region=null;if(d.w>=3&&d.h>=3){arm(null);add({kind:r.kind,w:d.w,h:d.h},[d.x,d.y])}else place(r.x,r.y)}}
@@ -149,3 +149,30 @@ $('delete-page').onclick=()=>{if(pages.length>1&&confirm('Remove this page from 
 for(const [id,d] of [['earlier',-1],['later',1]])$(id).onclick=()=>pageChange(()=>{const [row]=pages.splice(num-1,1);num+=d;pages.splice(num-1,0,row)})
 $('rotate').onclick=()=>pageChange(()=>{active().angle=(active().angle+90)%360;marks=marks.map(m=>m.page===active().id?{...m,x:vp.height-m.y-m.h,y:m.x,w:m.h,h:m.w,turn:((m.turn||0)+1)%4}:m)})
 document.getElementById("file").disabled=false
+
+const textMenu=$('text-menu')
+function closeTextMenu(restore=false){if(textMenu.hidden)return;textMenu.hidden=true;if(restore)$('marks').focus({preventScroll:true})}
+$('marks').addEventListener('contextmenu',e=>{
+ if(!vp||inline)return
+ const [x,y]=pos(e),m=current().reverse().find(a=>x>=a.x&&x<=a.x+a.w&&y>=a.y&&y<=a.y+a.h)
+ if(!m){closeTextMenu();return}
+ e.preventDefault();arm(null);selected=m.id;paint()
+ textMenu.hidden=false
+ textMenu.style.left=limit(e.clientX,0,innerWidth-textMenu.offsetWidth-4)+'px'
+ textMenu.style.top=limit(e.clientY,0,innerHeight-textMenu.offsetHeight-4)+'px'
+ $('menu-delete').focus({preventScroll:true})
+})
+$('menu-delete').onclick=()=>{closeTextMenu(true);remove()}
+document.addEventListener('pointerdown',e=>{if(!textMenu.contains(e.target))closeTextMenu()},true)
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!textMenu.hidden){e.preventDefault();closeTextMenu(true)}})
+window.addEventListener('resize',()=>closeTextMenu())
+$('change-file').onclick=()=>$('file').click()
+$('close-file').onclick=async()=>{
+ if(!doc||opening||exporting)return
+ if(marks.length&&!confirm('Discard the changes and close this PDF?'))return
+ closeTextMenu();if(inline)inline.finish(true);arm(null);renderId++;if(job)job.cancel()
+ const old=docTask;docTask=null;doc=null;job=null;bytes=null;vp=null;marks=[];pages=[];pics.clear();past=[];future=[];pending=null;selected=null
+ $('studio').hidden=true;$('landing').hidden=false;$('file').focus();$('counter').textContent='– / –';$('scale').textContent='100%';say('');controls()
+ if(old)await old.destroy()
+}
+controls()
