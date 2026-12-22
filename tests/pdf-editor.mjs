@@ -9,26 +9,58 @@ const fixture=Buffer.from(await src.save())
 const browser=await chromium.launch({channel:process.env.BROWSER_CHANNEL||'msedge'})
 try{
  for(const width of [1280,390]){
- const p=await browser.newPage({viewport:{width,height:900}});p.setDefaultTimeout(12000)
+ const p=await browser.newPage({viewport:{width,height:900},hasTouch:width<500});p.setDefaultTimeout(12000)
  const errors=[],bad=[];p.on('pageerror',e=>errors.push(String(e)));p.on('request',r=>{if(/^https?:/.test(r.url())&&(new URL(r.url()).origin!==new URL(base).origin||r.method()!=='GET'))bad.push(r.method()+' '+r.url())})
- p.on('console',m=>{if(m.type()==='error')console.log(m.text())});p.on('requestfailed',r=>console.log(r.url(),r.failure()));p.on('dialog',d=>d.accept());await p.goto(base);await p.locator('a[href="./tools/pdf-editor/"]').click()
+ p.on('console',m=>{if(m.type()==='error')console.log(m.text())});p.on('requestfailed',r=>console.log(r.url(),r.failure()));let prompts=0;p.on('dialog',d=>d.type()==='prompt'?d.accept(['https://example.com/','#3','One, Two','Review this'][prompts++]):d.accept());await p.goto(base);await p.locator('a[href="./tools/pdf-editor/"]').click()
  const file=(page,buffer)=>page.setInputFiles('#file',{name:'fixture.pdf',mimeType:'application/pdf',buffer})
  await p.waitForFunction(()=>typeof document.querySelector('#file').onchange==='function');await file(p,fixture);await p.waitForFunction(()=>document.querySelector('#status').textContent.startsWith('Ready'))
  const marks=p.locator('#marks')
- await p.fill('#words','Reviewed');await p.click('#text');await marks.press('ArrowDown');await p.click('#remove');assert.equal(await p.locator('#remove').isDisabled(),true);await p.click('#undo');await p.click('#redo')
- await p.click('#typed');await p.click('#draw');const ink=await p.locator('#ink').boundingBox();await p.mouse.move(ink.x+10,ink.y+30);await p.mouse.down();await p.mouse.move(ink.x+90,ink.y+60,{steps:5});await p.mouse.up();await p.click('#accept')
- await p.click('#rectangle');await p.click('#text')
- const tiny=await p.evaluate(()=>{const c=document.createElement('canvas');c.width=c.height=20;let cx=c.getContext('2d');cx.fillStyle='#267';cx.fillRect(0,0,20,20);return c.toDataURL().split(',')[1]});await p.setInputFiles('#img',{name:'stamp.png',mimeType:'image/png',buffer:Buffer.from(tiny,'base64')});await p.waitForTimeout(100)
+ await p.locator('#color').fill('#db1028');await p.click('#text');await marks.scrollIntoViewIfNeeded()
+ const box=await marks.boundingBox(), anchor={x:box.x+box.width*.15,y:box.y+box.height*.16}
+ if(width<500)await p.touchscreen.tap(anchor.x,anchor.y);else await p.mouse.click(anchor.x,anchor.y)
+ const inline=p.locator('#inline-text');await inline.waitFor();assert.equal(await inline.evaluate(e=>document.activeElement===e),true)
+ const ib=await inline.boundingBox();assert.ok(Math.abs(ib.x-anchor.x)<3&&Math.abs(ib.y-anchor.y)<3)
+ await inline.fill('I');await inline.press('Enter');await p.click('#edit');assert.equal(await inline.inputValue(),'I')
+ await inline.fill('MM Edited');await inline.press('Enter')
+ await p.click('#typed');await marks.click({position:{x:box.width*.52,y:box.height*.61}});await inline.fill('Jane Example');await inline.press('Enter')
+ await p.click('#draw');const ink=await p.locator('#ink').boundingBox();await p.mouse.move(ink.x+10,ink.y+30);await p.mouse.down();await p.mouse.move(ink.x+90,ink.y+60,{steps:5});await p.mouse.up();await p.click('#accept');await marks.click({position:{x:box.width*.68,y:box.height*.52}})
+ await p.click('#rectangle');await marks.click({position:{x:box.width*.42,y:box.height*.74}})
+ const tiny=await p.evaluate(()=>{const c=document.createElement('canvas');c.width=c.height=20;let cx=c.getContext('2d');cx.fillStyle='#267';cx.fillRect(0,0,20,20);return c.toDataURL().split(',')[1]});await p.setInputFiles('#img',{name:'stamp.png',mimeType:'image/png',buffer:Buffer.from(tiny,'base64')});await p.waitForFunction(()=>document.querySelector('#picture').getAttribute('aria-pressed')==='true');await marks.click({position:{x:box.width*.77,y:box.height*.14}});await p.click('#link');await marks.click({position:{x:box.width*.6,y:box.height*.8}})
+ await p.click('#text');await marks.click({position:{x:box.width*.12,y:box.height*.38}});await inline.fill('Cancel');await inline.press('Escape');assert.equal(await inline.count(),0)
+
+ await p.click('#link');await marks.click({position:{x:box.width*.64,y:box.height*.40}});await p.click('#formText');await marks.click({position:{x:box.width*.15,y:box.height*.52}});await p.click('#check');await marks.click({position:{x:box.width*.39,y:box.height*.52}})
+ for(const [tool,y] of [['line',.82],['strike',.90]]){
+ await p.click('#'+tool);await marks.scrollIntoViewIfNeeded();const b=await marks.boundingBox()
+ await p.mouse.move(b.x+b.width*.12,b.y+b.height*y);await p.mouse.down();await p.mouse.move(b.x+b.width*.42,b.y+b.height*(y+.038),{steps:6});await p.mouse.up()
+ }
+ await p.click('#multi');await marks.click({position:{x:box.width*.64,y:box.height*.28}});await p.click('#dropdown');await marks.click({position:{x:box.width*.32,y:box.height*.65}});await p.click('#note');await marks.click({position:{x:box.width*.24,y:box.height*.3}})
+ await p.click('#radio');await marks.click({position:{x:box.width*.64,y:box.height*.22}})
+ for(const [id,x] of [['ellipse',.10],['segment',.34],['arrow',.60]]){await p.click('#'+id);await marks.click({position:{x:box.width*x,y:box.height*.95}})}
  const points=[]
  for(let i=0;i<4;i++){if(i){await p.click('#next');await p.waitForFunction(n=>document.querySelector('#counter').textContent.startsWith(n+' /'),i+1)}
  await p.click('#plus');await p.click('#minus');await p.click('#highlight');await marks.scrollIntoViewIfNeeded();const r=await marks.boundingBox(),x=r.x+r.width/2,y=r.y+r.height/2,dx=-r.width*.18,dy=-r.height*.18
- await p.mouse.move(x,y);await p.mouse.down();await p.mouse.move(x+dx,y+dy,{steps:4});await p.mouse.up();let handleX=x+dx+(125/2)*r.width/(i%2?410:350),handleY=y+dy+9*r.height/(i%2?350:410)
+ await p.mouse.click(x-62.5*r.width/(i%2?410:350),y-9*r.height/(i%2?350:410));await p.mouse.move(x,y);await p.mouse.down();await p.mouse.move(x+dx,y+dy,{steps:4});await p.mouse.up();let handleX=x+dx+(125/2)*r.width/(i%2?410:350),handleY=y+dy+9*r.height/(i%2?350:410)
  await p.mouse.move(handleX,handleY);await p.mouse.down();await p.mouse.move(handleX+12,handleY+6,{steps:3});await p.mouse.up();points.push([.32,.32]);}
  assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
- const [download]=await Promise.all([p.waitForEvent('download'),p.click('#export')]);const edited=await readFile(await download.path());const out=await PDFDocument.load(edited);assert.equal(out.getPageCount(),4)
- for(const pg of out.getPages()){const streams=pg.node.Contents();const ops=(streams instanceof PDFArray?streams.asArray().map(r=>out.context.lookup(r)):[streams]).map(s=>Buffer.from(decodePDFRawStream(s).decode()).toString('latin1')).join(' ');assert.match(ops,/Tj/);assert.match(ops,/ Do/)}
- await file(p,edited);await p.waitForFunction(()=>document.querySelector('#counter').textContent==='1 / 4')
+ const [download]=await Promise.all([p.waitForEvent('download'),p.click('#export')]);const edited=await readFile(await download.path());const out=await PDFDocument.load(edited);assert.equal(out.getPageCount(),4);const annotationNames=pg=>pg.node.Annots().asArray().map(r=>out.context.lookup(r));for(const t of ['/Underline','/StrikeOut'])assert.ok(annotationNames(out.getPage(0)).some(a=>a.get(PDFName.of('Subtype')).toString()===t&&a.get(PDFName.of('QuadPoints')).size()===8));const dest=annotationNames(out.getPage(0)).find(a=>a.has(PDFName.of('Dest')));assert.equal(dest.lookup(PDFName.of('Dest')).get(0).toString(),out.getPage(2).ref.toString());assert.deepEqual(out.getForm().getFields().map(f=>f.constructor.name),['PDFTextField','PDFCheckBox','PDFTextField','PDFDropdown','PDFRadioGroup']);assert.equal(out.getForm().getFields()[2].isMultiline(),true);assert.deepEqual(out.getForm().getFields()[3].getOptions(),['One','Two']);assert.equal(annotationNames(out.getPage(0)).find(a=>a.get(PDFName.of('Subtype')).toString()==='/Text').get(PDFName.of('Contents')).decodeText(),'Review this')
+ for(const pg of out.getPages()){const streams=pg.node.Contents();const ops=(streams instanceof PDFArray?streams.asArray().map(r=>out.context.lookup(r)):[streams]).map(s=>Buffer.from(decodePDFRawStream(s).decode()).toString('latin1')).join(' ');assert.match(ops,/Tj/);if(pg===out.getPage(0)){assert.match(ops,/<4D4D20456469746564> Tj/i);assert.ok((ops.match(/ Do/g)||[]).length>=6)};assert.ok(pg.node.Annots()?.asArray().map(r=>out.context.lookup(r)).some(a=>a.get(PDFName.of('Subtype')).toString()==='/Highlight' && a.get(PDFName.of('QuadPoints')).size()===8))}
+ await file(p,edited);await p.waitForFunction(()=>document.querySelector('#status').textContent.startsWith('Ready'));await p.waitForFunction(()=>document.querySelector('#counter').textContent==='1 / 4')
+ await p.waitForFunction(()=>{const c=document.querySelector('#page');const w=c.width,h=c.height,px=c.getContext('2d').getImageData(w*.19,h*.16,w*.066,h*.06).data;return px.some((v,i)=>i%4===0&&v>130&&px[i+1]<80&&px[i+2]<100)})
+
  for(let i=0;i<4;i++){if(i)await p.click('#next');await p.waitForFunction(([n,xy])=>{if(document.querySelector('#counter').textContent!==n+' / 4')return false;const c=document.querySelector('#page');const [r,g,b]=c.getContext('2d').getImageData(c.width*xy[0],c.height*xy[1],1,1).data;return r>230&&g>170&&b<210&&g>b+25},[i+1,points[i]])}
+ async function counter(value){await p.waitForFunction(v=>document.querySelector('#counter').textContent===v,value)}
+ await p.click('#insert');await counter('5 / 5')
+ await p.click('#earlier');await counter('4 / 5')
+ await p.click('#delete-page');await counter('4 / 4')
+ await p.click('#undo');await counter('4 / 5')
+ await p.click('#redo');await counter('4 / 4')
+ await p.click('#earlier');await counter('3 / 4')
+ await p.click('#rotate');await p.waitForFunction(()=>{const c=document.querySelector('#page');return c.width<c.height})
+ const [reordered]=await Promise.all([p.waitForEvent('download'),p.click('#export')])
+ const revised=await PDFDocument.load(await readFile(await reordered.path()))
+ assert.deepEqual(revised.getPages().map(pg=>pg.getRotation().angle),[0,90,0,180])
+ assert.equal(revised.getForm().getFields().length,5);const radio=revised.getForm().getFields()[4];assert.deepEqual(radio.getOptions(),['Option 1','Option 2']);radio.select('Option 2');assert.equal(radio.getSelected(),'Option 2')
+
  assert.deepEqual(errors,[]);assert.deepEqual(bad,[]);await p.close();console.log(width+'px: native originals, signatures, marks, drag/resize, download and crop/rotation roundtrip passed')
  }
 }finally{await browser.close()}
