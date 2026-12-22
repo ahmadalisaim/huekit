@@ -7,7 +7,7 @@ const $=id=>document.getElementById(id), ctx=id=>$(id).getContext('2d')
 let pages=[], blankDoc, doc, docTask, bytes, fname='', num=1, zoom=1, vp, k=1, marks=[], selected=null, past=[], future=[], gesture, renderId=0, job, opening=false, exporting=false
 const active=()=>pages[num-1], pics=new Map(), current=()=>marks.filter(m=>m.page===active()?.id), chosen=()=>marks.find(m=>m.id===selected)
 const say=s=>{$('status').textContent=s;$('status').hidden=!s}, limit=(x,a,b)=>Math.max(a,Math.min(x,b))
-function controls(){const inactive=!doc||opening||exporting;for(const e of document.querySelectorAll('.tool-strip button,.tool-strip input,#page-tools button'))e.disabled=inactive;for(const [id,d] of Object.entries({prev:num<=1,next:!doc||num>=pages.length,earlier:num<=1,later:num>=pages.length,'delete-page':pages.length<=1,undo:!past.length,redo:!future.length,remove:!chosen(),edit:!['text','typed'].includes(chosen()?.kind),plus:zoom>=2,minus:zoom<=.5,export:exporting||opening||!doc}))$(id).disabled=inactive||!!d}
+function controls(){const inactive=!doc||opening||exporting;const style=mode||chosen()?.kind;const inkTools=['text','typed','rectangle','ellipse','segment','arrow','line','strike'];$('style-tools').hidden=inactive||!inkTools.includes(style);$('font-control').hidden=!['text','typed'].includes(style);for(const d of document.querySelectorAll('.tool-drop')){d.querySelector('summary').setAttribute('aria-disabled',String(inactive));if(inactive)d.open=false}document.querySelector('.selection-actions').hidden=inactive||!chosen();for(const e of document.querySelectorAll('.tool-strip button,.tool-strip input,#page-tools button'))e.disabled=inactive;for(const [id,d] of Object.entries({prev:num<=1,next:!doc||num>=pages.length,earlier:num<=1,later:num>=pages.length,'delete-page':pages.length<=1,undo:!past.length,redo:!future.length,remove:!chosen(),edit:!['text','typed'].includes(chosen()?.kind),plus:zoom>=2,minus:zoom<=.5,export:exporting||opening||!doc}))$(id).disabled=inactive||!!d}
 const state=()=>structuredClone({marks,pages,num});
 function save(){past.push(state());if(past.length>75)past.shift();future=[]}
 function history(a,b){if(!a.length)return;b.push(state());({marks,pages,num}=a.pop());selected=null;render()}
@@ -42,7 +42,7 @@ function arm(kind){
  mode=kind
  for(const id of ['text','typed','highlight','rectangle','ellipse','segment','arrow','picture','line','strike','cover','link','formText','check','multi','dropdown','note','radio'])$(id).setAttribute('aria-pressed',String(id===kind))
  $('marks').classList.toggle('placing',!!kind)
- if(kind)say('Click or tap the PDF page to place the selected mark.')
+ if(kind)say('Click or tap the PDF page to place the selected mark.');controls()
 }
 for(const id of ['text','typed'])$(id).onclick=()=>arm(mode===id?null:id)
 function editSelected(){const m=chosen();if(m&&['text','typed'].includes(m.kind))begin(m.x,m.y,m.kind,m)}
@@ -176,3 +176,28 @@ $('close-file').onclick=async()=>{
  if(old)await old.destroy()
 }
 controls()
+
+const menus=[...document.querySelectorAll('.tool-drop')]
+function closeTools(except,restore=false){for(const details of menus){if(details===except||!details.open)continue;details.open=false;if(restore)details.querySelector('summary').focus({preventScroll:true})}}
+for(const d of menus){
+ const summary=d.querySelector('summary')
+ summary.addEventListener('click',e=>{if(summary.getAttribute('aria-disabled')==='true'){e.preventDefault();return}closeTools(d)})
+ d.addEventListener('click',e=>{if(e.target.closest('button:not(:disabled)')){d.open=false;if(!document.querySelector('dialog[open]'))summary.focus({preventScroll:true})}})
+}
+document.addEventListener('pointerdown',e=>{if(!menus.some(m=>m.contains(e.target)))closeTools()})
+document.addEventListener('keydown',e=>{
+ if(e.key==='Escape'&&menus.some(m=>m.open)){e.preventDefault();closeTools(null,true)}
+ else if(e.key==='Escape'&&mode&&!inline&&!document.querySelector('dialog[open]')){arm(null);e.preventDefault()}
+})
+function updateStyle(){
+ if(mode||inline||!vp)return
+ const m=chosen();if(!m)return
+ const ink=$('color').value,pt=limit(+$('size').value||18,5,96)
+ if(['text','typed'].includes(m.kind)&&this.id==='size'){
+  const previous=parseFloat(m.font.replace(/^italic /,''));if(pt===previous)return
+  save();m.font=m.font.replace(/[0-9.]+px/,pt+'px');const c=ctx('marks');c.font=m.font
+  const factor=pt/previous;m.baseW=Math.ceil(c.measureText(m.text).width)+6;m.baseH=pt*1.45
+  m.w=Math.min(vp.width-m.x,m.w*factor);m.h=Math.min(vp.height-m.y,m.h*factor);paint()
+ }else if(this.id==='color'&&ink!==m.color){save();m.color=ink;paint()}
+}
+$('color').addEventListener('change',updateStyle);$('size').addEventListener('change',updateStyle)
