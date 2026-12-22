@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>HuePDF · PDF Color Editor</title><link rel="icon" href="../../mark.svg">  <script type="module" crossorigin src="../../assets/huePdf-Cy9KaFxt.js"></script>
+  <link rel="modulepreload" crossorigin href="../../assets/manrope-Dyl2dEb8.js">
+  <link rel="modulepreload" crossorigin href="../../assets/es-jSvwMTMg.js">
+  <link rel="stylesheet" crossorigin href="../../assets/manrope-DYuda_4C.css">
+  <link rel="stylesheet" crossorigin href="../../assets/huePdf-DgnpptA3.css">
+</head>
+<body>
+<header><nav><strong><img src="../../mark.svg" width="38" alt="">HuePDF</strong>
+<button id="help"><i data-lucide="circle-help"></i>How it works</button><button id="theme" aria-label="Toggle dark mode"><i data-lucide="moon"></i></button></nav></header><div class="hub-return"><a href="../../"><span aria-hidden="true">&#8592;</span> All HueKit tools</a></div>
+<main>
+<h1>PDF Color Editor<svg viewBox="0 0 42 40"><path d="M5 22L10 6M16 26L30 12M21 36L38 32" stroke="#8965ff" stroke-width="5" stroke-linecap="round"/></svg></h1>
+<p>Replace colors in your PDF on all pages or just the ones you choose.</p>
+<div class="layout">
+<section id="drop">
+<input type="file" id="file" accept=".pdf,application/pdf" hidden>
+<div id="empty">
+<img src="../../paper.svg" alt="" width="270">
+<h2>Drop your PDF here</h2>
+<p>or select a file from your device</p>
+<button class="primary" id="upload"><i data-lucide="upload"></i>Choose PDF</button>
+<button id="sample"><i data-lucide="file-text"></i>Try a sample PDF</button>
+</div>
+<div hidden id="viewer">
+<div class="bar"><i data-lucide="file-text"></i><b id="filename"></b><button id="original">Show original</button><button id="close" aria-label="Remove PDF"><i data-lucide="x"></i></button></div>
+<div class="frame"><canvas id="preview" title="Click to sample a color"></canvas></div>
+<div class="bar pagination">
+<button id="prev" aria-label="Previous page"><i data-lucide="chevron-left"></i></button>
+<span id="counter" aria-live="polite"></span>
+<button id="next" aria-label="Next page"><i data-lucide="chevron-right"></i></button>
+<button id="fullscreen" title="Fullscreen preview" aria-label="Fullscreen preview"><i data-lucide="maximize"></i><i data-lucide="minimize"></i></button>
+</div>
+</div>
+</section>
+<aside>
+<div class="row heading"><i data-lucide="sliders-horizontal"></i><h2>Color settings</h2><button id="reset"><i data-lucide="rotate-ccw"></i>Reset</button></div>
+<div class="body">
+<div class="colors">
+<div><label for="from">Original color</label><div class="field"><input type="color" id="a" aria-label="Choose original color" value="#000000"><input id="from" maxlength="7" value="#000000" spellcheck="false"><button id="pick" title="Pick color from PDF" aria-label="Pick color from PDF"><i data-lucide="pipette"></i></button></div></div>
+<button id="swap" aria-label="Swap colors" title="Swap colors"><i data-lucide="arrow-left-right"></i></button>
+<div><label for="to">New color</label><div class="field"><input type="color" id="b" aria-label="Choose new color" value="#7047EB"><input id="to" maxlength="7" value="#7047EB" spellcheck="false"></div></div>
+</div>
+<div class="row"><label for="tol">Color tolerance</label><button id="info" aria-label="Explain tolerance"><i data-lucide="circle-help"></i></button><output id="amount">10%</output></div>
+<input id="tol" type="range" min="0" max="100" value="10">
+<div class="row ends"><span>Exact</span><span>Similar</span></div>
+<label class="textOnly" for="textOnly"><input type="checkbox" id="textOnly"><span>Text only<small>Keep images, shapes and backgrounds unchanged</small></span></label>
+<hr>
+<label for="scope">Apply to</label>
+<div class="field pages"><i data-lucide="files"></i><select id="scope"><option>All pages</option><option>Current page</option><option>Custom pages</option></select><i data-lucide="chevron-down"></i></div>
+<input hidden id="ranges" class="field" placeholder="e.g. 1, 3-5, 8" aria-label="Page numbers and ranges">
+<div class="actions">
+<button id="download" class="primary" disabled><i data-lucide="download"></i><span>Download PDF</span></button>
+<button id="print" disabled title="Print the PDF with current edits"><i data-lucide="printer"></i>Print</button>
+</div>
+<div id="printHelp" hidden role="status"><span>Print dialog didn't open?</span> <a id="openPrint" target="_blank" rel="noopener">Open PDF</a> and choose Print.</div>
+</div></aside></div>
+<div class="privacy"><i data-lucide="shield-check"></i><span>Files stay on your device. <span>All processing happens in your browser.</span></span></div>
+</main>
+<dialog><h2></h2><p></p><button class="primary">Got it</button></dialog>
+<div id="message" hidden role="status"></div></body></html>
