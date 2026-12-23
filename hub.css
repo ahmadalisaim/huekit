@@ -11,3 +11,9 @@ a{color:inherit}button,input{font:inherit}button{cursor:pointer}h1,h2,h3,p{margi
 body{min-height:100vh;min-height:100dvh;display:flex;flex-direction:column}
 body>main.wrap{width:100%;margin-block:0}
 body>.footer.wrap{width:100%;margin-block:auto 0}
+
+/* The hub and HuePDF share the same saved light/dark choice. */
+.header-actions{display:flex;align-items:center;gap:12px}.hub-theme{height:40px;width:40px;flex-shrink:0;display:grid;place-items:center;border:1px solid var(--line);border-radius:12px;color:var(--ink);background:var(--surface)}.hub-theme:hover{border-color:var(--violet)}.hub-theme svg{width:20px;height:20px}.hub-theme .sun,.dark .hub-theme .moon{display:none}.dark .hub-theme .sun{display:block}
+:root.dark{color-scheme:dark;--bg:#171520;--surface:#211e2c;--ink:#f4f0ff;--muted:#c0b9d1;--violet:#b8a1ff;--line:#494252}
+.dark .mast{background:#1b1824}.dark .eyebrow,.dark .card-tag,.dark .card-arrow{color:#c3afff}.dark .cta{background:#ac91fa;color:#201237}.dark .cta:hover{background:#c2adff}.dark .card,.dark .categories button,.dark .empty button,.dark .search-wrap input{background:var(--surface);color:var(--ink);border-color:var(--line)}.dark .card:hover,.dark .empty{border-color:#a98cfa}.dark .card-icon,.dark .categories button[aria-pressed=true]{color:#e1d5ff;background:#392c54}.dark .categories button[aria-pressed=true]{border-color:#a88ce3}.dark .search-wrap input::placeholder{color:#aaa2ba}.dark .skip:focus{background:var(--surface)}.dark :focus-visible{outline-color:#d6b7ff}
+@media(max-width:420px){.header-actions{gap:7px}.hub-theme{width:40px;height:40px}}

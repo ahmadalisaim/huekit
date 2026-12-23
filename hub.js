@@ -1,3 +1,4 @@
+import './hub-theme.js'
 import './hero-tour.css'
 import './hero-tour.js'
 import '@fontsource-variable/manrope'
