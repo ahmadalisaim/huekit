@@ -1,3 +1,4 @@
+import {enhance} from './enhance.js'
 // Four corners are normalized source coordinates in TL, TR, BR, BL order.
 export const fullPage=()=>[[0,0],[1,0],[1,1],[0,1]]
 export function validQuad(q){
@@ -36,7 +37,7 @@ export function project(src,q,mode,limit=3000){
       }
     }
   }
-  if(mode!=='original'){const a=img.data;let lo=0,hi=255
+  if(mode==='smart'||mode==='bw')enhance(img.data,w,h,mode==='bw');else if(mode!=='original'){const a=img.data;let lo=0,hi=255
     if(mode==='contrast'){const hist=new Uint32Array(256);for(let i=0;i<a.length;i+=4)hist[(54*a[i]+183*a[i+1]+19*a[i+2])>>8]++;const tail=w*h*.025;let sum=0;while(lo<245&&sum+hist[lo]<tail)sum+=hist[lo++];sum=0;while(hi>lo+20&&sum+hist[hi]<tail)sum+=hist[hi--]}
     for(let i=0;i<a.length;i+=4){let l=(54*a[i]+183*a[i+1]+19*a[i+2])>>8;if(mode==='contrast')l=((l-lo)*255/(hi-lo)-128)*1.3+128;a[i]=a[i+1]=a[i+2]=l}
   }
