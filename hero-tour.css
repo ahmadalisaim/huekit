@@ -5,3 +5,5 @@
 @media(max-width:700px){.hero{gap:16px;margin-block:28px 30px}.stage{height:240px;padding:28px 10px 43px}.stage-label{top:12px;left:14px}.tour{max-width:460px}}
 
 @media(max-width:700px){.stage{height:258px}.stage-label{top:11px}}
+
+.scene-intro{display:block;padding:0;background:#22204e}.scene-intro svg{width:100%;height:100%;display:block}.scene-intro::after{content:"";position:absolute;inset:auto 0 0;height:36px;background:linear-gradient(transparent,#22204e)}

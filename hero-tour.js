@@ -17,7 +17,8 @@ function show(next) {
 dots.forEach((dot,i) => {
   dot.addEventListener('click',()=>show(i))
   dot.addEventListener('keydown',event => {
-    const n = {ArrowRight:(i+1)%4,ArrowLeft:(i+3)%4,Home:0,End:3}[event.key]
+    const count = dots.length
+    const n = {ArrowRight:(i+1)%count,ArrowLeft:(i+count-1)%count,Home:0,End:count-1}[event.key]
     if(n===undefined) return
     event.preventDefault(); dots[n].focus(); show(n)
   })
