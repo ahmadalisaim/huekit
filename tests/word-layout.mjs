@@ -34,6 +34,26 @@ try{
  const photo=await doc.embedPng(Buffer.from(pic,'base64'));a.drawImage(photo,{x:355,y:90,width:120,height:160});b.drawImage(photo,{x:100,y:300,width:90,height:120});const invoice=await wrap(doc,'synthetic-invoice.pdf')
  art.drawImage(await rasterDoc.embedPng(Buffer.from(pic,'base64')),{x:0,y:0,width:240,height:320})
  const scan=await wrap(rasterDoc,'synthetic-scan.pdf')
+ // Generated form: short eight-column ruled grid, unequal widths, individually
+ // painted cells, multiple baselines, enclosing decorative box and two pictures.
+ const formDoc=await PDFDocument.create(),form=formDoc.addPage([612,792])
+ const sans=await formDoc.embedFont(StandardFonts.Helvetica),heavy=await formDoc.embedFont(StandardFonts.HelveticaBold)
+ const emblem=await formDoc.embedPng(Buffer.from(pic,'base64'))
+ form.drawImage(emblem,{x:55,y:702,width:502,height:64})
+ form.drawImage(emblem,{x:277,y:486,width:58,height:58})
+ function centered(value,x,baseline,size,font=sans){form.drawText(value,{x:x-font.widthOfTextAtSize(value,size)/2,y:792-baseline,size,font})}
+ const frame=(x,t,w,h,fill=false)=>form.drawRectangle({x,y:792-t-h,width:w,height:h,...(fill?{color:rgb(.98,.98,.98)}:{borderWidth:.6,borderColor:rgb(.2,.2,.2)})})
+ frame(30,94,552,119);centered('Engineering report',306,107,13,heavy);centered('Inspection notes',306,121,13,heavy)
+ centered('One compact table with centered values.',306,134,10);centered('Results',306,157,12,heavy)
+ const bx=[31,76,121,192,268,426,457,513,582]
+ const values=[[['Ref'],['Lot'],['Part'],['Type'],['Description'],['Qty'],['Test','state'],['Sign','off']],[['003'],['Blue','panel'],['Left','housing'],['Thin'],['Brushed','aluminum'],['7'],['Ready'],['Yes']]]
+ for(let r=0;r<2;r++)for(let c=0;c<8;c++){const t=162+r*25.5,w=bx[c+1]-bx[c],lines=values[r][c]
+   frame(bx[c],t,w,25.5,true);frame(bx[c]+.3,t+.3,w-.6,24.9)
+   lines.forEach((v,n)=>centered(v,bx[c]+w/2,t+(lines.length===1?16:10)+n*10,8,r?sans:heavy))
+ }
+ centered('Review completed',306,224,9);centered('Example data only',306,235,9)
+ const illustrated=await wrap(formDoc,'synthetic-form.pdf')
+ if(process.env.WORD_ARTIFACTS){await mkdir(process.env.WORD_ARTIFACTS,{recursive:true});await writeFile(path.join(process.env.WORD_ARTIFACTS,'illustrated-source.pdf'),illustrated.buffer)}
  for(const width of (process.env.WORD_WIDTHS||'1280,390,320').split(',').map(Number)){
   const page=await browser.newPage({viewport:{width,height:800}}),errors=[],external=[]
   page.setDefaultTimeout(45000)
@@ -88,7 +108,14 @@ try{
    const [w,h]=await page.evaluate(async data=>{const img=await createImageBitmap(new Blob([Uint8Array.from(data)]));const s=[img.width,img.height];img.close();return s},Array.from(v));assert.equal(w>h,i===1)
   }
   await page.getByRole('button',{name:'Remove synthetic-invoice.pdf',exact:true}).click()
-  await page.locator('#file').setInputFiles(scan)
+  await page.locator('#file').setInputFiles(illustrated);await page.locator('#word-editable').check()
+  const formOut=await convert('synthetic-form.docx','illustrated')
+  assert.deepEqual(formOut.info.tables,[values.map(r=>r.map(c=>c.join('')))], 'two actual rows, all eight native cells, no wrapped text lost')
+  assert.equal(formOut.info.pictures,2)
+  assert.equal(formOut.info.grids[0].filter(b=>b[1]==='single').length,6)
+  assert.ok(formOut.info.widths[0].every((v,i)=>Math.abs(v/20-(bx[i+1]-bx[i]))<2),'source column widths')
+  await page.getByRole('button',{name:'Remove synthetic-form.pdf',exact:true}).click()
+  await page.locator('#file').setInputFiles(scan);await mode.check()
   const scanOut=await convert('synthetic-scan.docx','scan');assert.equal(scanOut.info.pictures,1);assert.equal(scanOut.info.text.trim(),'')
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'no horizontal overflow')
   assert.deepEqual(errors,[]);assert.deepEqual(external,[]);await page.close()

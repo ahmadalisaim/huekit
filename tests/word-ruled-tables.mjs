@@ -1,0 +1,20 @@
+import assert from 'node:assert/strict'
+import { illustratedTables } from '../tools/pdf-converter/word-ruled-tables.js'
+
+// Deliberately use invented data. Drawing decorations, page boxes and text-only
+// columns must never be treated as painted table grids.
+const pdf={OPS:{constructPath:1,stroke:2},Util:{applyTransform:()=>{}}}
+const vp={transform:[1,0,0,1,0,0]}
+const rect=(l,t,r,b)=>[0,l,t,1,r,t,1,r,b,1,l,b,4]
+const pg=shapes=>({getOperatorList:async()=>({fnArray:shapes.map(()=>1),argsArray:shapes.map(s=>[2,[s]])})})
+const text=(x,y,s)=>({s,x,end:x+4,y,size:6})
+const line=(y,...xs)=>({y,size:6,a:xs.map((x,i)=>text(x,y,String(i)))})
+const grid=[rect(20,20,48,35),rect(48,20,95,35),rect(20,35,48,50),rect(48,35,95,50)]
+const rows=[line(29,23,55),line(44,23,55)]
+const read=(shapes,lines)=>illustratedTables(pg(shapes),pdf,vp,1,1,lines)
+assert.equal((await read(grid,rows)).get(0).group.length,2)
+assert.equal((await read(grid.slice(0,2),rows)).size,0)
+assert.equal((await read([rect(10,10,110,60)],rows)).size,0)
+assert.equal((await read(grid,[line(29,23,55,120),rows[1]])).size,0)
+assert.equal((await read(grid,[line(90,23,55),line(105,23,55)])).size,0)
+console.log('Painted grid evidence, missing boundaries, decoration and outside prose passed.')
