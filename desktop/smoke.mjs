@@ -10,7 +10,7 @@ import { PDFDocument,rgb } from 'pdf-lib';
 if (process.platform !== 'win32' || !process.argv[2]) throw Error('Provide the built Windows application executable.');
 const exe = await fs.realpath(process.argv[2]);
 assert(/\.exe$/i.test(exe) && !/setup|install/i.test(path.basename(exe)), 'Use application EXE, not installer');
-const cases=['document-scanner','pdf-editor','merge-pdf-images','pdf-converter','reduce-pdf-size','hue-pdf','gallery'];const which=process.argv[3];if(!which){for(const id of cases){const r=spawnSync(process.execPath,[process.argv[1],exe,id],{stdio:'inherit'});if(r.status!==0)process.exit(r.status||1);}process.exit(0);}assert(cases.includes(which));
+const cases=['document-scanner','pdf-editor','merge-pdf-images','pdf-converter','reduce-pdf-size','hue-pdf','gallery','scroll'];const which=process.argv[3];if(!which){for(const id of cases){const r=spawnSync(process.execPath,[process.argv[1],exe,id],{stdio:'inherit'});if(r.status!==0)process.exit(r.status||1);}process.exit(0);}assert(cases.includes(which));
 const temp = await fs.mkdtemp(path.join(await fs.realpath(os.tmpdir()),'huekit-smoke-'));
 const profile = path.join(temp,'webview');
 const started=performance.now(); const child = spawn(exe, [], {windowsHide:true,env:{...process.env, WEBVIEW2_USER_DATA_FOLDER:profile,WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS:'--remote-debugging-address=127.0.0.1 --remote-debugging-port=0'},stdio:'ignore'});
@@ -62,6 +62,19 @@ try {
  const testPdf=await PDFDocument.create();testPdf.addPage([600,800]).drawText('Synthetic word 2764',{x:45,y:700,size:26});
  testPdf.getPage(0).drawRectangle({x:10,y:15,width:120,height:60,color:rgb(0,0,0)});const file={name:'sample.pdf',mimeType:'application/pdf',buffer:Buffer.from(await testPdf.save())};
  async function open(id,sel){console.log("testing:",id);await choose(id);await pane.locator(sel).waitFor({state:'attached'});}
+if(which==='scroll'){await open('pdf-editor','#file:enabled');
+ const fixture=await PDFDocument.create();for(let i=0;i<24;i++){const pg=fixture.addPage(i%2?[510,735]:[600,800]);pg.drawText('Section '+i,{x:40,y:380});}
+ await pane.locator('#file').setInputFiles({...file,buffer:Buffer.from(await fixture.save())});await pane.waitForFunction(()=>document.querySelector('#status').textContent.startsWith('Ready'));
+ const active=i=>pane.waitForFunction(n=>document.querySelector('.thumb[aria-current="true"]')?.dataset.index===String(n)&&document.querySelector('#sheet')?.closest('.page-slot')?.dataset.slot===String(n),i);
+ const move=async i=>{await pane.evaluate(n=>{const sc=document.querySelector('.scroll'),slot=document.querySelector('[data-slot="'+n+'"]');sc.scrollTop+=slot.getBoundingClientRect().top-sc.getBoundingClientRect().top-5;},i);await active(i);};
+ assert(await pane.locator('#follow-pages').isChecked());assert.equal(await pane.locator('.page-slot').count(),24);
+ await pane.locator('.scroll').hover();await page.mouse.wheel(0,1250);await pane.waitForFunction(()=>Number(document.querySelector('.thumb[aria-current=true]').dataset.index)>0);
+ await move(2);await move(0);await move(18);assert(await pane.locator('.page-slot>canvas').count()<10);
+ await pane.locator('#find-query').fill('Section 11');await pane.locator('.find-result').first().click();await active(11);
+ await pane.locator('#text').click();await pane.locator('#marks').click({position:{x:52,y:81}});await pane.locator('#inline-text').fill('Native scroll marker');await pane.locator('#inline-text').press('Enter');
+ const bytes=await exported(()=>pane.locator('#export').click(),'.pdf');const {getDocument}=await import('pdfjs-dist/legacy/build/pdf.mjs');const pdf=await getDocument({data:new Uint8Array(bytes),useSystemFonts:true}).promise;try{assert.equal(pdf.numPages,24);const found=[];for(let i=1;i<=24;i++){const p=await pdf.getPage(i);if((await p.getTextContent()).items.some(x=>x.str.includes('Native scroll marker')))found.push(i);}assert.deepEqual(found,[12]);}finally{await pdf.cleanup();}
+ await pane.locator('#follow-pages').uncheck();assert.equal(await pane.locator('.page-slot').count(),0);await pane.locator('#follow-pages').check();await move(1);await verifyShell();console.log('PASS native 24-page continuous editor: real wheel, bidirectional scroll, active thumbnail and editable page, virtual canvases, Find, correct-page text export and single-page fallback');}
+
  if(which==='pdf-editor'){await open('pdf-editor','#file:enabled');await pane.locator('#file').setInputFiles(file);await pane.waitForFunction(()=>document.querySelector('#status')?.textContent.startsWith('Ready.'));if(process.env.HUEKIT_SMOKE_SCREENSHOTS==='1')await page.screenshot({path:'.check-desktop-verify/editor.png'});await pane.locator('#text').click();await pane.locator('#marks').click({position:{x:50,y:80}});await pane.locator('#inline-text').fill('Edited in desktop');await page.keyboard.press('Enter');
  assert.equal((await PDFDocument.load(await exported(()=>pane.locator('#export').click(),'.pdf'))).getPageCount(),1);console.log('PASS PDF Editor placed text and exported');}
  if(which==='merge-pdf-images'){await open('merge-pdf-images','#files');await pane.locator('#files').setInputFiles([file,image]);assert.equal((await PDFDocument.load(await exported(()=>pane.locator('#merge').click(),'.pdf'))).getPageCount(),2);console.log('PASS PDF + image merged into two-page PDF');}
