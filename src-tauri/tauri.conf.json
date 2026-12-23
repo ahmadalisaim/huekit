@@ -1,6 +1,6 @@
 {
   "productName": "HueKit",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "identifier": "io.github.ahmadalisaim.huekit",
   "build": {
     "beforeBuildCommand": "npm run desktop:frontend",
@@ -20,7 +20,28 @@
       }
     ],
     "security": {
-      "capabilities": [{"identifier":"window-theme","windows":["main"],"permissions":["core:window:allow-set-theme"]}],
+      "capabilities": [
+        {
+          "identifier": "window-theme",
+          "windows": [
+            "main"
+          ],
+          "permissions": [
+            "core:window:allow-set-theme"
+          ]
+        },
+        {
+          "identifier": "desktop-updates",
+          "webviews": [
+            "main"
+          ],
+          "permissions": [
+            "updater:allow-check",
+            "updater:allow-download-and-install",
+            "core:resources:allow-close"
+          ]
+        }
+      ],
       "csp": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data: blob:; connect-src 'self' ipc: http://ipc.localhost https://ipc.localhost blob: data:; worker-src 'self' blob:; media-src 'self' blob:; frame-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'"
     }
   },
@@ -35,6 +56,20 @@
     "windows": {
       "nsis": {
         "installMode": "currentUser"
+      }
+    },
+    "createUpdaterArtifacts": true
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDUyRkFBRTQyMDI2RDFERjIKUldUeUhXMENRcTc2VXE4bVZkU241Y2VJS05DSGV3NTdraVdWRDlxL0I3WXNkWjZ0c2VzUjhJcEoK",
+      "endpoints": [
+        "https://github.com/ahmadalisaim/huekit/releases/latest/download/latest.json"
+      ],
+      "requireSignedVersion": true,
+      "allowDowngrades": false,
+      "windows": {
+        "installMode": "passive"
       }
     }
   }

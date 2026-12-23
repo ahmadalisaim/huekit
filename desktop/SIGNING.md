@@ -1,0 +1,20 @@
+# Windows updater release signing
+
+This is Tauri updater signing, not an Authenticode certificate. It authenticates update packages delivered to an already installed HueKit build. It does not remove Windows SmartScreen prompts or authenticate the initial installer download.
+
+## Release workstation
+
+Use PowerShell 7 under the designated Windows release account. Work from a trusted checkout, with the lockfile-installed Tauri CLI. Do not use CI environments, remote runners, untrusted builds, PowerShell transcript logging, or debug tracing for release signing.
+
+- **Initial setup only:** `./desktop/signing.ps1 -Action Init`. The script writes signing material to a dedicated non-roaming directory outside the repo, under the Windows user's Local AppData. It disables inherited ACLs and grants only the current user and SYSTEM full control. The Tauri private key is password protected. Its randomly generated password is stored separately using Windows DPAPI CurrentUser. Never print, copy into an issue, commit or upload those files. Only the **.pub** verification key is intended for publication. Set `plugins.updater.pubkey` in the app's config to its trimmed value; do not publish a release built with a placeholder or mismatched key.
+- **Preflight:** `./desktop/signing.ps1 -Action Check`. Existing keys are never overwritten. An interrupted initialization automatically resumes only if the protected password is the sole file and there is no pinned app key; any key mismatch or other partial state requires owner inspection.
+- **Build and sign:** `./desktop/signing.ps1 -Action Build`. This builds the normal frontend and NSIS x64 installer first, suppressing automatic updater signing **for that build only**, then signs the finished installer using the official Tauri signer in a separate process. No password is passed on the OS command line, inherited by build hooks, or written as plaintext. For an already built installer in the expected release NSIS directory use `./desktop/signing.ps1 -Action Sign`. The filename, pinned public key, and version are checked before signing; this is not a substitute for validating provenance of the build.
+- **Release:** independently verify the generated sibling `.exe.sig` against the pinned public key and exact EXE, and verify the installed app can read the HTTPS manifest. Publish the exact installer, its signature, and the matching version/platform manifest; do not rebuild or alter the installer between signing and uploading. Negative tests should reject a modified artifact. This workflow does not itself publish any files.
+
+## Recovery
+
+This installation deliberately has no cloud escrow. Keep a restricted, encrypted offline **system backup** of the release workstation including the user's Windows profile and DPAPI recovery material. Backing up just the signing folder is **not** adequate for migration to another machine or account. Protect and retain Windows sign-in/recovery credentials separately using your approved process. Test restoration in a controlled environment and verify a non-release artifact against the previously published public key before relying on the backup. Do not post passwords or recovery details in GitHub or chat.
+
+If the signing identity is unavailable, stop publishing automatic updates. Restore it rather than running Init in a fresh account and silently replacing it. Existing installs only trust their pinned key. If recovery is impossible, an independently verified manual installer must establish a new trust root. If compromise is suspected, suspend updates and follow an incident recovery process before further releases.
+
+Create the update manifest with `node desktop/release-manifest.mjs "Release notes"` after signing. Run `.\desktop\check-update-release\verify.ps1 -FromVersion <previous-version> -ArtifactDirectory src-tauri/target/release/bundle/nsis` before publishing. Attach the installer EXE, its matching .sig, latest.json and SHA256SUMS.txt to the same stable GitHub Release, mark it latest, then repeat verification without -ArtifactDirectory. Never reuse a previous desktop version number or publish the signing secret.

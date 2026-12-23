@@ -4,7 +4,7 @@ HueKit Desktop is a Rust/Tauri 2 application with a bundled WebView2 frontend, n
 
 ## Install
 
-Download the x64 setup EXE from **Releases**. The NSIS installer installs for the current Windows user. Microsoft Edge WebView2 Runtime is required; the installer can download it if it is missing. Once installed, processing works locally. This release is **unsigned**: verify its SHA-256 against the separate checksum before installing. Follow your organization’s policy on unsigned applications. A camera is optional; Windows camera permission is required for capture. Importing photos works without a camera.
+Download the x64 setup EXE from **Releases**. The NSIS installer installs for the current Windows user. Microsoft Edge WebView2 Runtime is required; the installer can download it if it is missing. Once installed, processing works locally. The setup EXE does not have a Windows Authenticode certificate, so Windows may show a SmartScreen warning. Check the SHA-256 against the separate checksum before a manual installation. The app updater separately verifies its own Tauri signatures. Follow your organization’s policy on unsigned applications. A camera is optional; Windows camera permission is required for capture. Importing photos works without a camera.
 
 ## Use
 
@@ -16,7 +16,13 @@ Prerequisites: Windows x64, Rust stable (MSVC), Visual Studio C++ Build Tools, a
 
     npm ci
     npm test
-    npm run desktop:build
+    .\desktop\signing.ps1 -Action Build
     node desktop/smoke.mjs src-tauri/target/release/huekit-desktop.exe
 
 Installer output: `src-tauri/target/release/bundle/nsis/`. The frontend build writes to `desktop-dist/`, separate from the website’s `dist/`. The normal build does not enable remote debugging. The optional smoke test launches an isolated, temporary WebView2 profile for synthetic documents; it does not read your browser profile. No global Tauri CLI install is necessary. For packaging, use the committed npm and Cargo locks.
+
+## Software updates
+
+Starting in desktop 0.1.2, use **Check for updates** in the top bar. The app contacts its GitHub Releases feed only when asked. Save or export any open documents before choosing **Download and install**: on Windows, installation closes the app and can restart it. Versions 0.1.0 and 0.1.1 need one manual upgrade to 0.1.2 or newer. A network connection is required to check or download updates, not to use the document tools.
+
+Maintainers: see [Signing and recovery](./SIGNING.md) to create a signed distributable. Never store release credentials in this repository.

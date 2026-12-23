@@ -1,0 +1,8 @@
+import assert from 'node:assert/strict';import {updateState} from './update-state.js';
+let state,checks=0,installs=0,closes=0;const log=[];
+const item={version:'9.0',body:'<script>mock release notes</script>',close:async()=>{closes++},downloadAndInstall:async(cb)=>{installs++;cb({event:'Started',data:{contentLength:100}});cb({event:'Progress',data:{chunkLength:25}});cb({event:'Finished'});}};
+const ctl=updateState(async()=>{checks++;return item},s=>{state=s;log.push(s);});
+assert.equal(checks,0);await ctl.install();assert.equal(installs,0);await ctl.check();assert.equal(state.phase,'available');await ctl.install();assert.equal(installs,0);ctl.confirm();assert.equal(state.phase,'confirm');ctl.close();assert.equal(installs,0);await ctl.check();ctl.confirm();await ctl.install();assert.equal(installs,1);assert.equal(state.phase,'installed');assert(log.some(s=>s.received===25&&s.total===100));assert.equal(closes,2);
+let resolve;const late=updateState(()=>new Promise(r=>resolve=r),s=>state=s);const p=late.check();late.close();resolve(item);await p;assert.equal(state.phase,'idle');assert.equal(closes,3);
+for(const [fn,expected] of [[async()=>null,'latest'],[async()=>{throw Error('offline')},'error']]){const ctl=updateState(fn,s=>state=s);await ctl.check();assert.equal(state.phase,expected);}
+const fail=updateState(async()=>({...item,downloadAndInstall:async()=>{throw Error('rejected')}}),s=>state=s);await fail.check();fail.confirm();await fail.install();assert.equal(state.phase,'error');console.log('PASS offline updater lifecycle, consent, progress, cancellation, stale result and error states');

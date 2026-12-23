@@ -3,7 +3,7 @@
 fn main() {
     // All processing and tools are bundled locally. No native filesystem, shell,
     // or network commands are exposed to the document renderer.
-    tauri::Builder::default()
+    tauri::Builder::default().plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(
             tauri::plugin::Builder::<tauri::Wry, ()>::new("workspace-origin")
                 .on_navigation(|_, url| {

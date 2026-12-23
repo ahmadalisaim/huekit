@@ -1,0 +1,15 @@
+import {readFileSync,writeFileSync} from 'node:fs';
+import {resolve,join} from 'node:path';
+import {createHash} from 'node:crypto';
+const cfg=JSON.parse(readFileSync(new URL('../src-tauri/tauri.conf.json',import.meta.url)));
+const version=cfg.version,dir=resolve('src-tauri/target/release/bundle/nsis'),name='HueKit_'+version+'_x64-setup.exe';
+const notes=process.argv[2];if(!notes)throw new Error('Provide release notes text.');
+const asset=n=>readFileSync(join(dir,n));
+const signature=asset(name+'.sig').toString('utf8').trim();
+const comment=Buffer.from(signature,'base64').toString('utf8').split(/\r?\n/).find(s=>s.startsWith('trusted comment:'));
+if(!comment?.split('\t').includes('version:'+version))throw new Error('Signed version does not match app version.');
+const url='https://github.com/ahmadalisaim/huekit/releases/download/desktop-v'+version+'/'+name;
+const metadata={version,notes,pub_date:new Date().toISOString(),platforms:{'windows-x86_64':{signature,url}}};
+writeFileSync(join(dir,'latest.json'),JSON.stringify(metadata,null,2)+'\n');
+writeFileSync(join(dir,'SHA256SUMS.txt'),[name,name+'.sig','latest.json'].map(n=>createHash('sha256').update(asset(n)).digest('hex')+'  '+n).join('\n')+'\n');
+console.log('Prepared signed Windows update metadata for '+version);

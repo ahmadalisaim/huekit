@@ -1,3 +1,4 @@
+import {mountUpdater} from './updater.js'
 import {isTauri} from '@tauri-apps/api/core'
 import {getCurrentWindow} from '@tauri-apps/api/window'
 import {tools} from '../tools/catalog.js'
@@ -30,7 +31,7 @@ let night=false;try{night=localStorage.getItem('theme')==='dark'}catch{}theme(ni
 function syncTheme(){const embedded=document.querySelector('#hk-tool-frame')?.contentDocument;if(embedded?.location.pathname.split('/').includes('hue-pdf')&&embedded.body.classList.contains('dark')!==doc.classList.contains('hk-night'))embedded.querySelector('#theme')?.click()}
 mode.onclick=()=>{const dark=!doc.classList.contains('hk-night');theme(dark);syncTheme();try{localStorage.setItem('theme',dark?'dark':'')}catch{}}
 
-actions.append(sw,mode);bar.append(left,actions);document.body.prepend(rail,bar)
+actions.append(sw,mode);mountUpdater(actions);bar.append(left,actions);document.body.prepend(rail,bar)
 if(home){const grid=document.querySelector('#tool-grid'),input=document.querySelector('#tool-search'),empty=document.querySelector('#tool-empty'),status=document.querySelector('#tool-status');function draw(){grid.replaceChildren();let matches=0;for(const [category,ids] of groups)for(const id of ids){const t=tools.find(t=>slug(t)===id);if(![t.title,t.summary,...t.keywords].join(' ').toLowerCase().includes(input.value.toLowerCase().trim()))continue;matches++;const a=el('a','hk-card');a.href=dest(t);a.dataset.group=String(groups.findIndex(g=>g[0]===category));const badge=el('span','hk-badge');badge.append(icon(id));const arrow=el('span','hk-card-go');arrow.append(icon('go'));a.append(badge,arrow,el('small','',category),el('h3','',t.title),el('p','',t.summary));grid.append(a)}empty.hidden=!!matches;status.textContent=matches+' matching tools'}input.oninput=draw;document.querySelector('#reset-filters').onclick=()=>{input.value='';draw();input.focus()};draw()}
 return {syncTheme,setActive(id){const active=tools.find(t=>slug(t)===id);name.querySelector('strong').textContent=active?.title||'Overview';for(const a of rail.querySelectorAll('.hk-nav')){if(a.getAttribute('href')===(active?dest(active):'#/'))a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')}}}
 

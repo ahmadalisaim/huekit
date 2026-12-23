@@ -63,3 +63,13 @@ html.hk-frame.hk-collapsed{--rail:66px}
 
 /* Match the native workspace while the next local tool initializes. */
 .hk-frame.hk-night .hk-pane-host,.hk-frame.hk-night .hk-pane-host iframe{background:var(--hk-bg)}
+
+/* WebView2 workbench scrollbars. Keep full-size drag targets; never hide scrolling. */
+:root{--hk-scroll-track:#eeeef3;--hk-scroll-thumb:#817e91;--hk-scroll-hover:#605d76}
+:root.hk-night,:root.dark,:root:has(body.dark){--hk-scroll-track:#23212c;--hk-scroll-thumb:#817c92;--hk-scroll-hover:#a9a2bb}
+@media not (forced-colors:active){
+  ::-webkit-scrollbar{width:12px;height:12px}
+  ::-webkit-scrollbar-track,::-webkit-scrollbar-corner{background:var(--hk-scroll-track)}
+  ::-webkit-scrollbar-thumb{background:var(--hk-scroll-thumb);border:3px solid var(--hk-scroll-track);background-clip:padding-box;border-radius:20px;min-height:32px}
+  ::-webkit-scrollbar-thumb:hover,::-webkit-scrollbar-thumb:active{background:var(--hk-scroll-hover);background-clip:padding-box}
+}
