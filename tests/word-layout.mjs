@@ -92,7 +92,7 @@ try{
      tables:all(d,'tbl').map(t=>all(t,'tr').map(r=>all(r,'tc').map(c=>all(c,'t').map(n=>n.textContent).join('')))),
      pictures:all(d,'blip').length}
    },xml)
-   assert.ok(!info.error);return {files,info}
+   assert.ok(!info.error);if(width<820&&!(await page.locator('#settings-panel').isVisible()))await page.locator('#settings-toggle').click();return {files,info}
   }
   let {info}=await convert('synthetic-invoice.docx','editable')
   assert.deepEqual(info.sizes,[[12240,15840],[11900,8400]])

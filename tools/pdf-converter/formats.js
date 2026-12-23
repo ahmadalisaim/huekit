@@ -8,25 +8,28 @@ const types=parts=>xml('<Types xmlns="'+ns+'/package/2006/content-types"><Defaul
 const rels=links=>xml('<Relationships xmlns="'+ns+'/package/2006/relationships">'+links.map(([kind,path],i)=>'<Relationship Id="rId'+(i+1)+'" Type="'+rel+'/'+kind+'" Target="'+path+'"/>').join('')+'</Relationships>')
 const archive=parts=>zipSync(parts,{level:3})
 function col(n){let out='';for(n++;n;n=Math.floor((n-1)/26))out=String.fromCharCode(65+(n-1)%26)+out;return out}
+export function sheetCells(rows){
+    // Infer physical column starts from rows that actually contain separated cells.
+    const all=rows.filter(r=>r.length>1).flat().map(c=>c.x).sort((a,b)=>a-b), starts=[]
+    for(const x of all)if(!starts.length||x-starts.at(-1)>10)starts.push(x)
+    if(starts.length>1024)throw Error('Too many distinct columns for a reliable Excel export.')
+    return rows.map(row=>{
+      let prev=-1
+      return row.map(c=>{
+        let k=0
+        if(starts.length&&row.length>1){let lo=0,hi=starts.length;while(lo<hi){const m=(lo+hi)>>1;if(starts[m]<c.x)lo=m+1;else hi=m}k=lo===0?0:lo===starts.length?lo-1:Math.abs(c.x-starts[lo-1])<=Math.abs(starts[lo]-c.x)?lo-1:lo}
+        k=Math.max(k,prev+1);prev=k
+        if(c.s.length>32767||k>=16384)throw Error('A row exceeds the Excel cell limits. Try plain text.')
+        return {...c,col:k}
+      })
+    })
+}
 export function excel(pages){
   const files={},parts=[['xl/workbook.xml','spreadsheetml.sheet.main']], links=[]
   pages.forEach((rows,i)=>{
     const path='worksheets/sheet'+(i+1)+'.xml'
     links.push(['worksheet',path]);parts.push(['xl/'+path,'spreadsheetml.worksheet'])
-    // Infer physical column starts from rows that actually contain separated cells.
-    const all=rows.filter(r=>r.length>1).flat().map(c=>c.x).sort((a,b)=>a-b), starts=[]
-    for(const x of all)if(!starts.length||x-starts.at(-1)>10)starts.push(x)
-    if(starts.length>1024)throw Error('Too many distinct columns for a reliable Excel export.')
-    files['xl/'+path]=xml('<worksheet xmlns="'+ns+'/spreadsheetml/2006/main"><sheetData>'+rows.map((row,j)=>{
-      let prev=-1
-      return '<row r="'+(j+1)+'">'+row.map(c=>{
-        let k=0
-        if(starts.length&&row.length>1){let lo=0,hi=starts.length;while(lo<hi){const m=(lo+hi)>>1;if(starts[m]<c.x)lo=m+1;else hi=m}k=lo===0?0:lo===starts.length?lo-1:Math.abs(c.x-starts[lo-1])<=Math.abs(starts[lo]-c.x)?lo-1:lo}
-        k=Math.max(k,prev+1);prev=k
-        if(c.s.length>32767||k>=16384)throw Error('A row exceeds the Excel cell limits. Try plain text.')
-        return '<c r="'+col(k)+(j+1)+'" t="inlineStr"><is><t xml:space="preserve">'+esc(c.s)+'</t></is></c>'
-      }).join('')+'</row>'
-    }).join('')+'</sheetData></worksheet>')
+    files['xl/'+path]=xml('<worksheet xmlns="'+ns+'/spreadsheetml/2006/main"><sheetData>'+sheetCells(rows).map((row,j)=>'<row r="'+(j+1)+'">'+row.map(c=>'<c r="'+col(c.col)+(j+1)+'" t="inlineStr"><is><t xml:space="preserve">'+esc(c.s)+'</t></is></c>').join('')+'</row>').join('')+'</sheetData></worksheet>')
   })
   files['[Content_Types].xml']=types(parts);files['_rels/.rels']=rels([['officeDocument','xl/workbook.xml']])
   files['xl/_rels/workbook.xml.rels']=rels(links)

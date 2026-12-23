@@ -15,6 +15,7 @@ export async function createOcrSession({onProgress}={}) {
   const fonts=new WeakMap()
   return {
     close:()=>worker.terminate(),
+    recognize:canvas=>worker.recognize(canvas,{}, {blocks:true,text:false}),
     async addOcrLayer({doc,page,canvas,placement:p}) {
       const result=await worker.recognize(canvas,{}, {blocks:true,text:false})
       let font=fonts.get(doc);if(!font){font=await doc.embedFont(StandardFonts.Helvetica);fonts.set(doc,font)}

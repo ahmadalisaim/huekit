@@ -33,7 +33,7 @@ try{for(const width of [1280,390,320]){
   const before=await page.evaluate(()=>window.geom());await run.click()
   await page.waitForFunction(()=>!document.querySelector('#run').disabled)
   assert.equal(await run.textContent(),'Convert PDF');assert.equal(await page.locator('#result').isVisible(),true,await page.locator('#status').textContent());assert.equal(downloadCount,prior)
-  const state=await page.evaluate(()=>[window.converting,window.geom(),window.originalAction===document.querySelector('#run')]);assert.deepEqual(state,[['Converting\u2026','true',before],before,true])
+  if(width<820){assert.equal(await page.locator('#settings-panel').isVisible(),false);await page.locator('#settings-toggle').click()}const state=await page.evaluate(()=>[window.converting,window.geom(),window.originalAction===document.querySelector('#run')]);assert.deepEqual(state,[['Converting\u2026','true',before],before,true])
   assert.equal(await page.locator('#result .download-link').count(),1);assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
   async function download(){const ready=page.waitForEvent('download');await page.locator('#download').click();const d=await ready;assert.equal(d.suggestedFilename().split('.').at(-1),fileExt);assert.equal(d.suggestedFilename(),await page.locator('#out-name').textContent());const bytes=new Uint8Array(await readFile(await d.path()));assert.equal(parseInt((await page.locator('#out-size').getAttribute('title')).replace(/[^0-9]/g,''),10),bytes.length);return bytes}
   const out=await download();if(ext==='txt')assert.deepEqual(await download(),out);return out
@@ -71,7 +71,7 @@ try{for(const width of [1280,390,320]){
   await page.locator('[name=fmt][value='+ext+']').check()
   assert.equal(await page.locator('#result').isVisible(),false);const prior=downloadCount
   await page.locator('#run').click();await page.waitForFunction(()=>!document.querySelector('#run').disabled)
-  const n=['txt','xlsx','docx'].includes(ext)?2:3
+  if(width<820&&!(await page.locator('#settings-panel').isVisible()))await page.locator('#settings-toggle').click();const n=['txt','xlsx','docx'].includes(ext)?2:3
   assert.equal(await page.locator('.result-row').count(),n)
   assert.equal(await page.locator('#all').isVisible(),true);assert.equal(downloadCount,prior)
   const names=await page.locator('.result-row strong').allTextContents();assert.equal(new Set(names).size,n);assert.ok(names.some(x=>x.startsWith('Items (2)')))
