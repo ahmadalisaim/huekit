@@ -1,0 +1,56 @@
+import assert from 'node:assert/strict'
+import {readFile} from 'node:fs/promises'
+import path from 'node:path'
+import {chromium} from 'playwright'
+import {PDFDocument,StandardFonts,rgb} from 'pdf-lib'
+import {unzipSync,strFromU8} from 'fflate'
+const home=new URL(process.argv[2]||'http://127.0.0.1:5173/')
+const doc=await PDFDocument.create(),font=await doc.embedFont(StandardFonts.Helvetica)
+for(let i=0;i<2;i++){const p=doc.addPage(i===0?[320,440]:[440,320]);let y=260
+  for(const [a,b] of i===0?[['Item ID','Qty'],['0007','21'],['=1+2','5'],['0009','277']]:[['Final page','Done']]){
+    p.drawText(a,{font,size:12,x:24,y});p.drawText(b,{font,size:12,x:172,y});y-=24
+  }
+}
+const fixture={name:'Items.pdf',mimeType:'application/pdf',buffer:Buffer.from(await doc.save())}
+const blank=await PDFDocument.create();blank.addPage([180,120]).drawRectangle({x:10,y:15,width:40,height:30,color:rgb(.2,.3,.8)})
+const blankFile={name:'Drawing.pdf',mimeType:'application/pdf',buffer:Buffer.from(await blank.save())}
+const browser=await chromium.launch({channel:process.env.BROWSER_CHANNEL||'msedge'})
+try{for(const width of [1280,320]){
+ const page=await browser.newPage({viewport:{width,height:720}}),errors=[],external=[]
+ page.setDefaultTimeout(25000)
+ page.on('pageerror',e=>errors.push(e.message));page.on('request',r=>{if(/^https?:/.test(r.url())&&(new URL(r.url()).origin!==home.origin||r.method()!=='GET'))external.push([r.method(),r.url()])})
+ await page.goto(home.href);await page.locator('#tool-search').fill('xlsx');await page.locator('#tool-grid').getByRole('link',{name:/PDF Converter/}).click()
+ assert.equal(await page.title(),'PDF Converter | HueKit');assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+ await page.locator('#file').setInputFiles(fixture)
+ async function result(ext,fileExt){
+  await page.locator('[name=fmt][value='+ext+']').check();await page.locator('#run').click()
+  await page.waitForFunction(()=>!document.querySelector('#run').disabled);assert.ok(await page.locator('#download').isVisible(),await page.locator('#status').textContent())
+  const ready=page.waitForEvent('download');await page.locator('#download').click();const d=await ready;assert.equal(d.suggestedFilename().split('.').at(-1),fileExt);return new Uint8Array(await readFile(await d.path()))
+ }
+ for(const ext of ['txt','xlsx','docx','pptx','jpg','png']){
+  const bytes=await result(ext,['jpg','png'].includes(ext)?'zip':ext)
+  if(ext==='txt'){const txt=strFromU8(bytes);assert.deepEqual(txt.split('\n\f\n'),['Item ID\tQty\n0007\t21\n=1+2\t5\n0009\t277','Final page\tDone']);continue}
+  const files=unzipSync(bytes)
+  if(['jpg','png'].includes(ext)){
+    assert.deepEqual(Object.keys(files),['page-001.'+ext,'page-002.'+ext])
+    for(const [i,raw] of Object.values(files).entries()){
+     const dims=await page.evaluate(async data=>{const b=await createImageBitmap(new Blob([Uint8Array.from(data)]));return [b.width,b.height]},Array.from(raw))
+     assert.deepEqual(dims,i===0?[640,880]:[880,640])
+    }continue
+  }
+  assert.ok(files['[Content_Types].xml']);assert.ok(files['_rels/.rels'])
+  for(const [k,v] of Object.entries(files)){if(!/\.(xml|rels)$/.test(k))continue
+   const info=await page.evaluate(xml=>{const d=new DOMParser().parseFromString(xml,'application/xml');return {error:d.querySelector('parsererror')?.textContent,links:Array.from(d.getElementsByTagNameNS('*','Relationship')).filter(e=>e.getAttribute('TargetMode')!=='External').map(e=>e.getAttribute('Target'))}},strFromU8(v))
+   assert.ok(!info.error,k+': '+info.error)
+   for(const target of info.links){const prefix=path.posix.dirname(k).replace(/_rels$/,'');assert.ok(files[path.posix.normalize(path.posix.join(prefix,target)).replace(/^\//,'')],k+': '+target)}
+  }
+  if(ext==='docx'){const xml=strFromU8(files['word/document.xml']);assert.match(xml,/0007 21/);assert.match(xml,/Final page Done/);assert.match(xml,/w:type="page"/)}
+  if(ext==='xlsx'){const cells=strFromU8(files['xl/worksheets/sheet1.xml']);assert.match(cells,/<c r="A2" t="inlineStr"><is><t xml:space="preserve">0007/);assert.match(cells,/<c r="B2" t="inlineStr"><is><t xml:space="preserve">21/);assert.match(cells,/B4[^<]*><is><t[^>]*>277/);assert.match(cells,/A3[^<]*><is><t[^>]*>=1\+2/);assert.ok(!cells.includes('<f>'));assert.match(strFromU8(files['xl/worksheets/sheet2.xml']),/Final page/)}
+  if(ext==='pptx'){const slides=Object.keys(files).filter(k=>/^ppt\/slides\/slide\d+\.xml$/.test(k));assert.equal(slides.length,2);for(const k of slides)assert.match(strFromU8(files[k]),/<p:pic>/);assert.equal(Object.keys(files).filter(k=>/^ppt\/media\/.*\.(jpe?g)$/i.test(k)).length,2)}
+ }
+ await page.locator('#file').setInputFiles(blankFile)
+ for(const ext of ['txt','docx','xlsx']){await page.locator('[name=fmt][value='+ext+']').check();await page.locator('#run').click();await page.getByText(/No selectable text found/).waitFor();assert.equal(await page.locator('#download').isVisible(),false)}
+ const jpg=await result('jpg','jpg');assert.deepEqual(Array.from(jpg.slice(0,3)),[255,216,255])
+ await page.locator('#file').setInputFiles({name:'invalid.pdf',mimeType:'application/pdf',buffer:Buffer.from('not a PDF')});await page.locator('#run').click();await page.getByText(/Could not convert/).waitFor()
+ assert.deepEqual(errors,[]);assert.deepEqual(external,[]);await page.close();console.log(width+'px: all six downloads, OOXML relationships, text cells, page dimensions, image-only and invalid PDF handling passed.')
+}}finally{await browser.close()}
