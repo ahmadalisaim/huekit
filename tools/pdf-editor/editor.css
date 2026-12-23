@@ -31,3 +31,7 @@ header{display:flex;align-items:center;gap:4px}#file-tools{margin-left:auto}#fil
  .tool-strip>.download-tool{grid-area:2/2/3/3}.selection-actions button{white-space:nowrap;padding-inline:5px}
  .tool-strip>#style-tools{gap:4px;flex-wrap:nowrap}.tool-strip>#style-tools input{max-width:45px}
 }
+#native-layer{position:absolute;inset:0;pointer-events:none;z-index:3}
+#native-layer .native-hit{position:absolute;min-width:0;min-height:0;padding:0;border:0;border-radius:2px;background:rgba(95,75,180,.07);outline:1px dashed #7b66c8;cursor:text;pointer-events:auto}
+#native-layer .native-hit:hover,#native-layer .native-hit:focus-visible{outline:2px solid #6b50b8;background:rgba(95,75,180,.14)}
+#native-input{position:absolute;z-index:1;pointer-events:auto;box-sizing:border-box;border:2px solid #6751b8;border-radius:3px;background:white;color:#1b172a;padding:1px 3px;line-height:1.2}

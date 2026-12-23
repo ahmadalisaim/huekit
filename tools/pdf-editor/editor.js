@@ -1,4 +1,5 @@
 import '@fontsource-variable/manrope'
+import { nativeEditor } from './native-ui.js'
 import { createWorkspace } from './workspace.js'
 import * as pdf from 'pdfjs-dist'
 import worker from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
@@ -9,9 +10,26 @@ let pages=[], blankDoc, doc, docTask, bytes, fname='', num=1, zoom=1, vp, k=1, m
 const active=()=>pages[num-1], pics=new Map(), current=()=>marks.filter(m=>m.page===active()?.id), chosen=()=>marks.find(m=>m.id===selected)
 const say=s=>{$('status').textContent=s;$('status').hidden=!s}, limit=(x,a,b)=>Math.max(a,Math.min(x,b))
 function controls(){$('file-tools').hidden=!doc;const inactive=!doc||opening||exporting;const style=mode||inline?.kind||chosen()?.kind;const inkTools=['text','typed','rectangle','ellipse','segment','arrow','line','strike'];$('style-tools').hidden=inactive||!inkTools.includes(style);$('font-control').hidden=!['text','typed'].includes(style);for(const d of document.querySelectorAll('.tool-drop')){d.querySelector('summary').setAttribute('aria-disabled',String(inactive));if(inactive)d.open=false}document.querySelector('.selection-actions').hidden=inactive||!!mode||!!inline||!chosen();for(const e of document.querySelectorAll('.tool-strip button,.tool-strip input,#page-tools button'))e.disabled=inactive;for(const [id,d] of Object.entries({prev:num<=1,next:!doc||num>=pages.length,earlier:num<=1,later:num>=pages.length,'delete-page':pages.length<=1,undo:!past.length,redo:!future.length,remove:!chosen(),edit:!['text','typed'].includes(chosen()?.kind),plus:zoom>=2,minus:zoom<=.5,export:exporting||opening||!doc}))$(id).disabled=inactive||!!d}
-const state=()=>structuredClone({marks,pages,num});
-function save(){past.push(state());if(past.length>75)past.shift();future=[]}
-function history(a,b){if(!a.length)return;b.push(state());({marks,pages,num}=a.pop());selected=null;render()}
+let originalBytes,renderedPage
+const state=()=>({...structuredClone({marks,pages,num}),bytes})
+// Keep byte revisions immutable and shared across markup snapshots.
+function boundHistory(){
+ const seen=new Set();let total=0
+ for(let i=past.length-1;i>=0;i--){const b=past[i].bytes;if(!seen.has(b)){total+=b.byteLength;seen.add(b)}if(total>160*1024*1024&&i<past.length-1){past.splice(0,i+1);break}}
+}
+function busy(value){opening=value;$('studio').inert=value;controls()}
+async function parseRevision(data){const task=pdf.getDocument({data:data.slice(),isEvalSupported:false});try{const d=await task.promise;await d.getPage(1);return {task,d}}catch(e){await task.destroy();throw e}}
+async function showRevision(data,{task,d}){const old=docTask;docTask=task;doc=d;bytes=data;renderedPage=null;await render();if(old)await old.destroy()}
+const native=nativeEditor({state:()=>({bytes,index:active()?.index,page:renderedPage,viewport:vp,scale:k,busy:opening||exporting}),status:say,async apply(source,make){
+ if(opening||exporting||bytes!==source)throw Error('The active document changed. Please select the text again.')
+ busy(true);try{const data=await make(),parsed=await parseRevision(data);save();await showRevision(data,parsed)}finally{busy(false)}
+}})
+function save(){past.push(state());if(past.length>75)past.shift();boundHistory();future=[]}
+async function history(a,b){if(!a.length||opening||exporting)return
+ const snapshot=a[a.length-1];busy(true)
+ try{const parsed=bytes!==snapshot.bytes?await parseRevision(snapshot.bytes):null;b.push(state());a.pop();({marks,pages,num}=snapshot);selected=null;if(parsed)await showRevision(snapshot.bytes,parsed);else await render()}
+ catch(e){say('Could not restore edit: '+e.message)}finally{busy(false)}
+}
 $('undo').onclick=()=>history(past,future);$('redo').onclick=()=>history(future,past)
 function art(c,m){const {x,y}=m;let {w,h}=m;c.save();c.translate(x,y);let w0=w,h0=h;if(m.turn){const t=((m.turn%4)+4)%4;if(t===1){c.translate(w,0);c.rotate(Math.PI/2)}if(t===2){c.translate(w,h);c.rotate(Math.PI)}if(t===3){c.translate(0,h);c.rotate(-Math.PI/2)}if(t%2){w0=h;h0=w}}w=w0;h=h0;c.fillStyle=m.color;c.strokeStyle=m.color
  if(m.kind==='highlight'){c.globalAlpha=.36;c.fillStyle='#ffcb22';c.fillRect(0,0,w,h)}
@@ -30,9 +48,9 @@ async function pageView(row){if(!row.index&&!blankDoc){const d=await PDFDocument
 async function render(scrollMatch=false){if(!doc){workspace.sync();return;}const seq=++renderId;if(job){job.cancel();try{await job.promise}catch{}}
  const {p,rotation}=await pageView(active());if(seq!==renderId)return;vp=p.getViewport({scale:1,rotation});const room=$('sheet').parentElement.clientWidth-(innerWidth<=720?12:26)
  k=limit(room/vp.width,.08,1.45)*zoom;const factor=Math.min(2,devicePixelRatio||1,3000/(Math.max(vp.width,vp.height)*k));const view=p.getViewport({scale:k*factor,rotation});for(const id of ['page','marks']){const c=$(id);c.width=Math.max(1,Math.round(view.width));c.height=Math.max(1,Math.round(view.height));c.style.width=vp.width*k+'px';c.style.height=vp.height*k+'px'}
- $('counter').textContent=num+' / '+pages.length;$('scale').textContent=Math.round(zoom*100)+'%';paint();job=p.render({canvasContext:ctx('page'),viewport:view});try{await job.promise}catch(e){if(e.name!=='RenderingCancelledException')say('Page preview failed: '+e.message)}if(seq===renderId)workspace.sync(scrollMatch===true)}
-async function openFile(f){if(!f||opening||exporting)return;if(f.size>100*1024*1024){say('Choose a PDF under 100 MB.');return}if(marks.length&&!confirm('Discard the current marks and open another PDF?'))return
- opening=true;controls();let candidate;try{const data=new Uint8Array(await f.arrayBuffer());candidate=pdf.getDocument({data:data.slice(),isEvalSupported:false});const nextDoc=await candidate.promise;await nextDoc.getPage(1);const old=docTask;doc=nextDoc;docTask=candidate;candidate=null;bytes=data;fname=f.name;pages=Array.from({length:doc.numPages},(_,i)=>({id:i+1,index:i+1,angle:0}));num=zoom=1;selected=null;marks=[];past=[];future=[];pics.clear();$('studio').hidden=false;$('landing').hidden=true;$('name').textContent=f.name;await render();if(old)await old.destroy();say('Ready. Add a mark, then drag it into position.')}catch(e){if(candidate)await candidate.destroy();say(e.name==='PasswordException'?'Password-protected files are not supported.':'Cannot open this PDF: '+e.message)}finally{opening=false;controls()}}
+ $('counter').textContent=num+' / '+pages.length;$('scale').textContent=Math.round(zoom*100)+'%';paint();job=p.render({canvasContext:ctx('page'),viewport:view});try{await job.promise}catch(e){if(e.name!=='RenderingCancelledException')say('Page preview failed: '+e.message)}if(seq===renderId){renderedPage=p;workspace.sync(scrollMatch===true);if(mode==='native')native.refresh()}}
+async function openFile(f){if(!f||opening||exporting)return;if(f.size>100*1024*1024){say('Choose a PDF under 100 MB.');return}if((marks.length||bytes!==originalBytes)&&!confirm('Discard the current marks and open another PDF?'))return
+ opening=true;controls();let candidate;try{const data=new Uint8Array(await f.arrayBuffer());candidate=pdf.getDocument({data:data.slice(),isEvalSupported:false});const nextDoc=await candidate.promise;await nextDoc.getPage(1);const old=docTask;doc=nextDoc;docTask=candidate;candidate=null;arm(null);native.reset();bytes=originalBytes=data;fname=f.name;pages=Array.from({length:doc.numPages},(_,i)=>({id:i+1,index:i+1,angle:0}));num=zoom=1;selected=null;marks=[];past=[];future=[];pics.clear();$('studio').hidden=false;$('landing').hidden=true;$('name').textContent=f.name;await render();if(old)await old.destroy();say('Ready. Add a mark, then drag it into position.')}catch(e){if(candidate)await candidate.destroy();say(e.name==='PasswordException'?'Password-protected files are not supported.':'Cannot open this PDF: '+e.message)}finally{opening=false;controls()}}
 $('file').onchange=e=>{openFile(e.target.files[0]);e.target.value=''};for(const ev of ['dragover','drop'])$('drop').addEventListener(ev,e=>{e.preventDefault();if(ev==='drop')openFile(e.dataTransfer.files[0])})
 for(const [id,delta] of [['prev',-1],['next',1]])$(id).onclick=()=>{num=limit(num+delta,1,pages.length);selected=null;render()}
 for(const [id,d] of [['minus',-.25],['plus',.25]])$(id).onclick=()=>{zoom=limit(zoom+d,.5,2);render()}
@@ -40,11 +58,12 @@ let rt;window.addEventListener('resize',()=>{clearTimeout(rt);rt=setTimeout(rend
 function add(a,point=null){if(!vp)return;save();const fit=Math.min(1,.9*vp.width/a.w,.9*vp.height/a.h);a.w*=fit;a.h*=fit;const m={...a,id:crypto.randomUUID(),page:active().id,x:point?limit(point[0],0,vp.width-a.w):(vp.width-a.w)/2,y:point?limit(point[1],0,vp.height-a.h):(vp.height-a.h)/2,color:$('color').value};marks.push(m);selected=m.id;paint();$('marks').focus({preventScroll:true})}
 let mode=null, inline=null, pending=null, region=null
 function arm(kind){
- mode=kind
+ mode=kind;native.setMode(kind==='native');$('native-text').setAttribute('aria-pressed',String(kind==='native'))
  for(const id of ['text','typed','highlight','rectangle','ellipse','segment','arrow','picture','line','strike','cover','link','formText','check','multi','dropdown','note','radio'])$(id).setAttribute('aria-pressed',String(id===kind))
  $('marks').classList.toggle('placing',!!kind)
- if(kind)say('Click or tap the PDF page to place the selected mark.');controls()
+ if(kind&&kind!=='native')say('Click or tap the PDF page to place the selected mark.');controls()
 }
+$('native-text').onclick=()=>arm(mode==='native'?null:'native')
 for(const id of ['text','typed'])$(id).onclick=()=>arm(mode===id?null:id)
 function editSelected(){const m=chosen();if(m&&['text','typed'].includes(m.kind))begin(m.x,m.y,m.kind,m)}
 $('edit').onclick=editSelected
@@ -85,7 +104,7 @@ for(const kind of Object.keys(presets))$(kind).onclick=()=>arm(mode===kind?null:
 function place(x,y){const kind=mode;if(['text','typed'].includes(kind)){begin(x,y,kind);return}arm(null);if(kind==='picture'&&pending){add(pending,[x,y]);pending=null;return}const preset=presets[kind];if(!preset)return;let url,value;if(kind==='note'||kind==='dropdown'){const input=prompt(kind==='note'?'Note text':'Dropdown choices, separated by commas');if(!input?.trim())return;value=kind==='note'?input.trim().slice(0,2000):[...new Set(input.split(',').map(s=>s.trim()).filter(Boolean))].slice(0,30);if(!value.length)return}if(kind==='link'){const input=prompt('Link destination: https:// URL, or # followed by a page number');if(!input)return;if(/^#[0-9]+$/.test(input)&&pages[+input.slice(1)-1]){url={page:pages[+input.slice(1)-1].id}}else try{const u=new URL(input);if(!['http:','https:'].includes(u.protocol))throw Error();url=u.href}catch{say('Enter a valid HTTP or HTTPS link.');return}}add({kind,url,value,...preset},[x,y])}
 function remove(){if(!chosen())return;save();marks=marks.filter(m=>m.id!==selected);selected=null;paint()}$('remove').onclick=remove
 function pos(e){const r=$('marks').getBoundingClientRect();return [(e.clientX-r.left)*vp.width/r.width,(e.clientY-r.top)*vp.height/r.height]}
-$('marks').onpointerdown=e=>{if(e.button!==0)return;const [x,y]=pos(e);if(mode){e.preventDefault();if(['highlight','line','strike'].includes(mode)){region={x,y,kind:mode,end:[x,y]};document.getElementById("marks").setPointerCapture(e.pointerId)}else place(x,y);return}const old=chosen();let resize=old&&Math.abs(old.x+old.w-x)<11/k&&Math.abs(old.y+old.h-y)<11/k;const m=resize?old:current().reverse().find(a=>x>=a.x&&x<=a.x+a.w&&y>=a.y&&y<=a.y+a.h);selected=m?.id??null;if(m){gesture={x,y,old:{...m},resize,saved:false};$('marks').setPointerCapture(e.pointerId)}paint()}
+$('marks').onpointerdown=e=>{if(e.button!==0||opening||exporting||mode==='native')return;const [x,y]=pos(e);if(mode){e.preventDefault();if(['highlight','line','strike'].includes(mode)){region={x,y,kind:mode,end:[x,y]};document.getElementById("marks").setPointerCapture(e.pointerId)}else place(x,y);return}const old=chosen();let resize=old&&Math.abs(old.x+old.w-x)<11/k&&Math.abs(old.y+old.h-y)<11/k;const m=resize?old:current().reverse().find(a=>x>=a.x&&x<=a.x+a.w&&y>=a.y&&y<=a.y+a.h);selected=m?.id??null;if(m){gesture={x,y,old:{...m},resize,saved:false};$('marks').setPointerCapture(e.pointerId)}paint()}
 $('marks').onpointermove=e=>{if(region){region.end=pos(e);paint();return}if(!gesture)return;const [x,y]=pos(e),{old,resize}=gesture,dx=x-gesture.x,dy=y-gesture.y,m=chosen();if(!m||(!dx&&!dy))return;if(!gesture.saved){save();gesture.saved=true}if(resize){m.w=limit(old.w+dx,4,vp.width-m.x);m.h=limit(old.h+dy,4,vp.height-m.y)}else{m.x=limit(old.x+dx,0,vp.width-m.w);m.y=limit(old.y+dy,0,vp.height-m.h)}paint()}
 function regionBox(r){const X=limit(r.end[0],0,vp.width),Y=limit(r.end[1],0,vp.height);return {x:Math.min(r.x,X),y:Math.min(r.y,Y),w:Math.abs(X-r.x),h:Math.abs(Y-r.y)}}
 $('marks').onpointerup=()=>{gesture=null;if(region){const r=region,d=regionBox(r);region=null;if(d.w>=3&&d.h>=3){arm(null);add({kind:r.kind,w:d.w,h:d.h},[d.x,d.y])}else place(r.x,r.y)}}
@@ -99,7 +118,7 @@ function ip(e){const r=ink.getBoundingClientRect();return [(e.clientX-r.left)*in
 ink.onpointerdown=e=>{drawing=true;ink.setPointerCapture(e.pointerId);ic.strokeStyle=$('color').value;ic.lineWidth=4;ic.lineCap='round';ic.beginPath();ic.moveTo(...ip(e))}
 ink.onpointermove=e=>{if(!drawing)return;ic.lineTo(...ip(e));ic.stroke();dirty=true;$('accept').disabled=false};ink.onpointerup=ink.onpointercancel=()=>drawing=false
 $('accept').onclick=async()=>{if(dirty){await addImage(ink.toDataURL());$('pad').close()}}
-$('export').onclick=async()=>{if(exporting||!doc)return;exporting=true;controls();const snapshot=structuredClone(marks);try{const target=await PDFDocument.load(bytes),original=target.getPages();const order=structuredClone(pages);for(let i=original.length-1;i>=0;i--)target.removePage(i);const output=order.map((row,i)=>target.insertPage(i,row.index?original[row.index-1]:[612,792]));let textFont;for(const [i,row] of order.entries()){const n=row.id,pg=output[i],{p,rotation}=await pageView(row),view=p.getViewport({scale:1,rotation});if(row.angle)pg.setRotation(degrees(rotation))
+$('export').onclick=async()=>{if(opening||exporting||!doc)return;exporting=true;controls();const snapshot=structuredClone(marks);try{const target=await PDFDocument.load(bytes),original=target.getPages();const order=structuredClone(pages);for(let i=original.length-1;i>=0;i--)target.removePage(i);const output=order.map((row,i)=>target.insertPage(i,row.index?original[row.index-1]:[612,792]));let textFont;for(const [i,row] of order.entries()){const n=row.id,pg=output[i],{p,rotation}=await pageView(row),view=p.getViewport({scale:1,rotation});if(row.angle)pg.setRotation(degrees(rotation))
  for(const m of snapshot.filter(m=>m.page===n)){
  if(m.kind==='note'){
  const [x0,y0]=view.convertToPdfPoint(m.x,m.y),[x1,y1]=view.convertToPdfPoint(m.x+m.w,m.y+m.h),c=target.context
@@ -169,9 +188,9 @@ window.addEventListener('resize',()=>closeTextMenu())
 $('change-file').onclick=()=>$('file').click()
 $('close-file').onclick=async()=>{
  if(!doc||opening||exporting)return
- if(marks.length&&!confirm('Discard the changes and close this PDF?'))return
+ if((marks.length||bytes!==originalBytes)&&!confirm('Discard the changes and close this PDF?'))return
  closeTextMenu();if(inline)inline.finish(true);arm(null);renderId++;if(job)job.cancel()
- const old=docTask;docTask=null;doc=null;job=null;bytes=null;vp=null;marks=[];pages=[];pics.clear();past=[];future=[];pending=null;selected=null
+ const old=docTask;docTask=null;doc=null;job=null;native.reset();bytes=originalBytes=null;renderedPage=null;vp=null;marks=[];pages=[];pics.clear();past=[];future=[];pending=null;selected=null
  $('studio').hidden=true;$('landing').hidden=false;$('file').focus();$('counter').textContent='– / –';$('scale').textContent='100%';say('');controls();workspace.sync();positionTools()
  if(old)await old.destroy()
 }
