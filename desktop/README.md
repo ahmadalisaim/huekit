@@ -1,0 +1,22 @@
+# HueKit Desktop (Windows x64)
+
+HueKit Desktop is a Rust/Tauri 2 application with a bundled WebView2 frontend, not a shortcut to GitHub Pages. It includes HuePDF, PDF Editor, Document Scanner, Reduce PDF Size, Merge PDF & Images, and PDF Converter. The existing document-processing engines stay shared with the web edition rather than being rewritten in Rust. Fonts, PDF workers, the English OCR model, and the conversion resources ship with the application.
+
+## Install
+
+Download the x64 setup EXE from **Releases**. The NSIS installer installs for the current Windows user. Microsoft Edge WebView2 Runtime is required; the installer can download it if it is missing. Once installed, processing works locally. This release is **unsigned**: verify its SHA-256 against the separate checksum before installing. Follow your organization’s policy on unsigned applications. A camera is optional; Windows camera permission is required for capture. Importing photos works without a camera.
+
+## Use
+
+Use the desktop workbench, not a web landing page: its permanent left rail groups the six tools by task, the dashboard has a searchable tool library, and the compact top bar shows the current tool and workspace theme. Narrow windows collapse the rail to labeled icons. Press **Ctrl+K** anywhere to switch tools. Save or export before switching away from a tool. Use the normal file chooser or drag supported files into the app. Download is always user-initiated. PDF data is handled locally with the same editing and format limitations as the web tools. Windows print dialogs, camera selection, and download behavior depend on the installed WebView2 Runtime and OS settings.
+
+## Build and check
+
+Prerequisites: Windows x64, Rust stable (MSVC), Visual Studio C++ Build Tools, a Windows SDK, Node.js compatible with this repo's Vite version, npm, and WebView2.
+
+    npm ci
+    npm test
+    npm run desktop:build
+    node desktop/smoke.mjs src-tauri/target/release/huekit-desktop.exe
+
+Installer output: `src-tauri/target/release/bundle/nsis/`. The frontend build writes to `desktop-dist/`, separate from the website’s `dist/`. The normal build does not enable remote debugging. The optional smoke test launches an isolated, temporary WebView2 profile for synthetic documents; it does not read your browser profile. No global Tauri CLI install is necessary. For packaging, use the committed npm and Cargo locks.

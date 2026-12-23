@@ -1,0 +1,26 @@
+import {tools} from '../tools/catalog.js'
+const home=location.pathname==='/'||location.pathname==='/index.html'
+const current=tools.find(t=>location.pathname.includes(t.path.slice(1)))
+const slug=t=>t.path.split('/')[2], dest=t=>'/tools/'+slug(t)+'/index.html'
+const el=(tag,cls,label)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(label)n.textContent=label;return n}
+const groups=[['Create & edit',['pdf-editor','hue-pdf']],['Capture & combine',['document-scanner','merge-pdf-images']],['Export & optimize',['pdf-converter','reduce-pdf-size']]]
+const paths={home:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z','pdf-editor':'M5 4h9l5 5v4 M5 4v16h7 M14 4v5h5 M13 18l6-6 2 2-6 6-3 1z','hue-pdf':'M12 3S5 10 5 15a7 7 0 0 0 14 0c0-5-7-12-7-12z M8 15a4 4 0 0 0 4 4','document-scanner':'M4 9V4h5 M15 4h5v5 M20 15v5h-5 M9 20H4v-5 M4 12h16','merge-pdf-images':'M4 4h6v7l3 3 M20 4h-6v7l-3 3 M12 13v8 M8 17l4 4 4-4','pdf-converter':'M4 7h15 M15 3l4 4-4 4 M20 17H5 M9 13l-4 4 4 4','reduce-pdf-size':'M3 3l7 7 M10 4v6H4 M21 21l-7-7 M14 20v-6h6',search:'M20 20l-5-5 M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0',theme:'M20 14a8 8 0 0 1-10-10 9 9 0 1 0 10 10',go:'M6 12h12 M13 7l5 5-5 5'}
+function icon(k){const s=document.createElementNS('http://www.w3.org/2000/svg','svg'),p=document.createElementNS(s.namespaceURI,'path');s.setAttribute('viewBox','0 0 24 24');s.setAttribute('aria-hidden','true');s.setAttribute('class','hk-glyph');p.setAttribute('d',paths[k]);s.append(p);return s}
+export function init(open){
+const doc=document.documentElement;doc.classList.add('hk-frame');const rail=el('div','hk-rail');rail.setAttribute('role','navigation');rail.setAttribute('aria-label','Tool navigation')
+const brand=el('a','hk-brand');brand.href='/index.html';brand.innerHTML='<img src="/hub-mark.svg" width="36" height="36" alt=""><span>HueKit<small>DESKTOP</small></span>';rail.append(brand)
+function nav(label,id,url,selected){const a=el('a','hk-nav');a.href=url;a.title=label;a.setAttribute('aria-label',label);if(selected)a.setAttribute('aria-current','page');a.append(icon(id),el('span','',label));return a}
+rail.append(nav('Workbench','home','/index.html',home))
+for(const [title,ids] of groups){rail.append(el('div','hk-section',title));for(const id of ids){const t=tools.find(t=>slug(t)===id);rail.append(nav(t.title,id,dest(t),current===t))}}
+const local=el('div','hk-local');local.innerHTML='<i></i><span>Local workspace<small>Windows edition</small></span>';rail.append(local)
+const bar=el('div','hk-top');bar.setAttribute('role','toolbar');bar.setAttribute('aria-label','Workspace controls')
+const name=el('div','hk-location');name.append(el('span','','Workspace'),el('b','','/'),el('strong','',current?.title||'Overview'))
+const actions=el('div','hk-actions');const sw=el('button','hk-chrome-button');sw.type='button';sw.title='Switch tools (Ctrl+K)';sw.append(icon('search'),el('span','','Switch tools'),el('kbd','','Ctrl K'));sw.onclick=open
+const mode=el('button','hk-chrome-button hk-theme');mode.type='button';mode.append(icon('theme'));function theme(dark){doc.classList.toggle('hk-night',dark);mode.title=dark?'Use light workspace':'Use dark workspace';mode.setAttribute('aria-label',mode.title);mode.setAttribute('aria-pressed',String(dark))}
+let night=false;try{night=localStorage.getItem('theme')==='dark'}catch{}theme(night)
+mode.onclick=()=>{const dark=!doc.classList.contains('hk-night');theme(dark);if(slug(current||{path:''})==='hue-pdf'&&document.body.classList.contains('dark')!==dark)document.querySelector('#theme')?.click();try{localStorage.setItem('theme',dark?'dark':'')}catch{}}
+const nativeFile=document.querySelector('#file-tools');if(nativeFile)actions.append(nativeFile)
+const help=document.querySelector('#help');if(help&&current&&slug(current)==='hue-pdf')actions.append(help)
+actions.append(sw,mode);bar.append(name,actions);document.body.prepend(rail,bar)
+if(home){const grid=document.querySelector('#tool-grid'),input=document.querySelector('#tool-search'),empty=document.querySelector('#tool-empty'),status=document.querySelector('#tool-status');function draw(){grid.replaceChildren();let matches=0;for(const [category,ids] of groups)for(const id of ids){const t=tools.find(t=>slug(t)===id);if(![t.title,t.summary,...t.keywords].join(' ').toLowerCase().includes(input.value.toLowerCase().trim()))continue;matches++;const a=el('a','hk-card');a.href=dest(t);a.dataset.group=String(groups.findIndex(g=>g[0]===category));const badge=el('span','hk-badge');badge.append(icon(id));const arrow=el('span','hk-card-go');arrow.append(icon('go'));a.append(badge,arrow,el('small','',category),el('h3','',t.title),el('p','',t.summary));grid.append(a)}empty.hidden=!!matches;status.textContent=matches+' matching tools'}input.oninput=draw;document.querySelector('#reset-filters').onclick=()=>{input.value='';draw();input.focus()};draw()}
+}

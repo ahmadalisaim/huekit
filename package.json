@@ -7,7 +7,9 @@
     "build": "vite build",
     "preview": "vite preview",
     "test": "node tests/shared.mjs && node tests/text-only.mjs && node tests/scanner-edges.mjs && node tests/scanner-enhance.mjs && node tests/native-text.mjs",
-    "test:browser": "node tests/browser.mjs"
+    "test:browser": "node tests/browser.mjs",
+    "desktop:frontend": "vite build --config desktop/vite.config.js",
+    "desktop:build": "tauri build --bundles nsis"
   },
   "dependencies": {
     "@fontsource-variable/manrope": "^5.3.2",
@@ -25,5 +27,8 @@
     "pptxgenjs": {
       "image-size": "2.4.0"
     }
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "2.13.1"
   }
 }
