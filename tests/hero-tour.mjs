@@ -1,0 +1,39 @@
+import { chromium } from 'playwright'
+import assert from 'node:assert/strict'
+import {preview} from 'vite'
+import {execFile} from 'node:child_process'
+import {promisify} from 'node:util'
+import {tmpdir} from 'node:os'
+import path from 'node:path'
+const remote=process.argv[2], server=remote?null:await preview({preview:{port:0,host:'127.0.0.1'}})
+const home=remote||'http://127.0.0.1:'+server.httpServer.address().port+'/'
+const browser=await chromium.launch({channel:process.env.BROWSER_CHANNEL||'msedge'})
+try {
+ for(const width of [320,390,1280]){
+  const page=await browser.newPage({viewport:{width,height:width===1280?900:844}})
+  const errors=[];page.on('pageerror',e=>errors.push(e.message))
+  await page.goto(home);await page.locator('.tour-nav:visible').waitFor()
+  await page.evaluate(()=>document.fonts.ready)
+  await page.clock.install()
+  const dots=page.locator('.dots button'), current=page.locator('.slide:not([inert])')
+  assert.equal(await dots.count(),4)
+  assert.equal(await page.locator('.tour').evaluate(e=>getComputedStyle(e).display),'block')
+  await page.mouse.move(0,0)
+  // Arm the timer again after the test clock replaces the browser timers.
+  await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')))
+  await page.clock.fastForward(6100);assert.equal(await current.getAttribute('data-slide'),'1')
+  await dots.nth(1).click();await page.clock.fastForward(12500);assert.equal(await current.getAttribute('data-slide'),'1')
+  await dots.nth(1).press('End');assert.equal(await current.getAttribute('data-slide'),'3')
+  for(let i=0;i<4;i++){await dots.nth(i).click();assert.equal(await current.getAttribute('data-slide'),String(i));assert.equal(await current.locator('.cta').getAttribute('href'),['./tools/hue-pdf/','./tools/pdf-editor/','./tools/document-scanner/','./tools/reduce-pdf-size/'][i]);assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))}
+  await page.getByLabel('Show HuePDF',{exact:true}).click()
+  const swatch=page.getByRole('button',{name:'Teal',exact:true});await swatch.click()
+  assert.equal(await page.locator('.art').evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(9, 111, 103)')
+  await page.getByRole('button',{name:'Pause slideshow'}).click();await page.locator('#tool-search').focus();await page.mouse.move(0,0);await page.clock.fastForward(12500);assert.equal(await current.getAttribute('data-slide'),'0')
+  await page.locator('body').click({position:{x:1,y:1}});await page.evaluate(()=>scrollTo(0,0))
+  await page.screenshot({path:path.join(tmpdir(),'huekit-hero-'+width+'.png')})
+  await page.emulateMedia({reducedMotion:'reduce'});await page.reload();await page.getByRole('button',{name:'Play slideshow'}).waitFor()
+  assert.deepEqual(errors,[]);await page.close()
+ }
+ console.log('Hero playback, pause, keyboard, reduced motion, links, palette and mobile checks passed: '+home)
+ if(!remote){console.log((await promisify(execFile)(process.execPath,['tests/hub.mjs',home])).stdout)}
+}finally{await browser.close();if(server)await new Promise(r=>server.httpServer.close(r))}
