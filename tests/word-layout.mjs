@@ -64,6 +64,8 @@ try{
      text:all(d,'t').map(n=>n.textContent).join(' '),
      sizes:all(d,'pgSz').map(n=>[Number(w(n,'w')),Number(w(n,'h'))]),
      runs:all(d,'r').map(r=>({text:all(r,'t').map(n=>n.textContent).join(''),bold:!!all(r,'b').length,italic:!!all(r,'i').length,sz:Number(all(r,'sz').map(n=>w(n,'val'))[0]||0)})),
+     grids:all(d,'tbl').map(t=>all(t,'tblBorders').flatMap(b=>Array.from(b.children).map(e=>[e.localName,w(e,'val'),w(e,'sz'),w(e,'color')]))),
+     widths:all(d,'tbl').map(t=>all(t,'gridCol').map(n=>Number(w(n,'w')))),
      tables:all(d,'tbl').map(t=>all(t,'tr').map(r=>all(r,'tc').map(c=>all(c,'t').map(n=>n.textContent).join('')))),
      pictures:all(d,'blip').length}
    },xml)
@@ -76,6 +78,8 @@ try{
   assert.ok(info.runs.some(r=>r.italic&&r.text.includes('synthetic')),'italic body style')
   assert.ok(info.tables.some(t=>t.some(row=>row.join('|')==='0007|Pencil|21')&&t.some(row=>row.join('|')==='0021|Folder|13')),'real editable table cells')
   assert.ok(info.tables.some(t=>t.length===6&&t.some(row=>row[0]==='03'&&row[2]==='Z')&&t.some(row=>row[0]==='05'&&row[1].includes('Continuation'))),'long and sparse rows stay in one table');
+  assert.equal(info.grids.length,2);for(const borders of info.grids){assert.deepEqual(borders.map(b=>b[0]),['top','left','bottom','right','insideH','insideV']);assert.ok(borders.every(b=>b[1]==='single'&&Number(b[2])>=4&&b[3]!=='FFFFFF'))}
+  assert.ok(info.widths.every(cols=>cols.length>=3&&cols.every(w=>w>0)),'explicit native grid geometry');
   await mode.focus();await mode.press('Space');assert.ok(await mode.isChecked());assert.equal(await page.locator('#result').isVisible(),false)
   const visual=await convert('synthetic-invoice.docx','appearance')
   assert.deepEqual(visual.info.sizes,info.sizes);assert.equal(visual.info.pictures,2);assert.equal(visual.info.text.trim(),'')

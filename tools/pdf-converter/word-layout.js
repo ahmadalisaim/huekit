@@ -78,13 +78,12 @@ function cells(row){
   }
   return cs
 }
-function table(group,right,starts,rule){
-  const widths=starts.map((x,i)=>tw(Math.max(8,(starts[i+1]??right)-x)))
-  const border=['top','left','bottom','right','insideH','insideV'].map(k=>'<w:'+k+(rule?' w:val="single" w:sz="4" w:color="BFBFBF"/>':' w:val="nil"/>')).join('')
-  return '<w:tbl><w:tblPr><w:tblW w:type="dxa" w:w="'+widths.reduce((a,b)=>a+b,0)+'"/><w:tblBorders>'+border+'</w:tblBorders><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid>'+widths.map(w=>'<w:gridCol w:w="'+w+'"/>').join('')+'</w:tblGrid>'+group.map(r=>'<w:tr>'+r.cs.map((c,i)=>'<w:tc><w:tcPr><w:tcW w:type="dxa" w:w="'+widths[i]+'"/></w:tcPr><w:p><w:pPr><w:spacing w:after="0"/></w:pPr>'+runs(c)+'</w:p></w:tc>').join('')+'</w:tr>').join('')+'</w:tbl>'
-}
-// Only draw a visible grid when independent source strokes support one.
-async function gridRules(page,pdf,vp,sx,sy){
+// An accepted table is an editable native grid, including when source PDF
+// rules are filled rectangles or separate fragments. Explicit borders avoid
+// reliance on Word's non-printing "View Gridlines" preference.
+// Collect narrow source strokes and thin filled rectangles, including grids
+// built one cell at a time; don't require one page-height stroke.
+async function verticalRules(page,pdf,vp,sx,sy){
   const rules=[]
   try{
     const ops=await page.getOperatorList(),O=pdf.OPS
@@ -95,20 +94,44 @@ async function gridRules(page,pdf,vp,sx,sy){
       if(op===O.save)stack.push(mat)
       else if(op===O.restore&&stack.length)mat=stack.pop()
       else if(op===O.transform)mat=pdf.Util.transform(mat,a)
-      else if(op===O.constructPath && [O.stroke,O.closeStroke].includes(a?.[0])&&a[2]?.length===4){
+      else if(op===O.constructPath && [O.stroke,O.closeStroke,O.fill,O.eoFill,O.fillStroke,O.eoFillStroke,O.closeFillStroke,O.closeEOFillStroke].includes(a?.[0])&&a[2]?.length===4){
         const [x0,y0,x1,y1]=a[2],p=pdf.Util.applyTransform([x0,y0],mat),q=pdf.Util.applyTransform([x1,y1],mat)
-        const x=Math.min(p[0],q[0])*sx,y=Math.min(p[1],q[1])*sy,ww=Math.abs(p[0]-q[0])*sx,hh=Math.abs(p[1]-q[1])*sy
-        if(ww>20&&hh<1.5)rules.push({x,y,w:ww,h:0})
-        if(hh>15&&ww<1.5)rules.push({x,y,w:0,h:hh})
+        const x=(p[0]+q[0])/2*sx,y=Math.min(p[1],q[1])*sy,ww=Math.abs(p[0]-q[0])*sx,hh=Math.abs(p[1]-q[1])*sy
+        if(hh>=5&&ww<=2.5)rules.push({x,y,h:hh})
       }
     }
   }catch{}
   return rules
 }
-function hasGrid(lines,b){
-  const horizontal=lines.filter(l=>l.w&&l.y>=b.y-18&&l.y<=b.bottom+18&&l.x<=b.x+10&&l.x+l.w>=b.right-8)
-  const vertical=lines.filter(l=>l.h&&l.x>=b.x-15&&l.x<=b.right+80&&l.y<=b.y+8&&l.y+l.h>=b.bottom-5)
-  return horizontal.length>=3&&vertical.length>=3
+function gridGeometry(group,starts,right,left,rules){
+  const lo=group[0].y-group[0].size,hi=group.at(-1).y+3
+  const bins=[]
+  for(const l of rules){
+    const from=Math.max(lo,l.y),to=Math.min(hi,l.y+l.h)
+    if(to<=from)continue
+    let b=bins.find(v=>Math.abs(v.x-l.x)<2)
+    if(!b){b={x:l.x,ranges:[]};bins.push(b)}
+    b.ranges.push([from,to])
+  }
+  const recurring=bins.filter(b=>{
+    let total=0,end=-Infinity
+    for(const [a,z] of b.ranges.sort((a,b)=>a[0]-b[0])){total+=Math.max(0,z-Math.max(a,end));end=Math.max(end,z)}
+    return total>=Math.max(12,(hi-lo)*.62)
+  }).map(b=>b.x)
+  const closest=(x,tolerance)=>recurring.filter(v=>Math.abs(v-x)<=tolerance).sort((a,b)=>Math.abs(a-x)-Math.abs(b-x))[0]
+  const first=closest(starts[0]-2,8),contentRight=Math.max(...group.map(r=>r.end))
+  const last=recurring.filter(x=>x>=contentRight-2&&x>starts.at(-1)+6&&x<=right+10).sort((a,b)=>a-b)[0]
+  const useSource=first!==undefined&&last!==undefined&&last>starts.at(-1)+6&&recurring.length>=3
+  const boundaries=starts.map((x,i)=>useSource?(closest(x-2,8)??(x-3)):i?x-3:Math.max(left,x-3))
+  return {boundaries,right:useSource?last:right,hidden:useSource?starts.map((x,i)=>i>0&&closest(x-2,8)===undefined):[]}
+}
+function table(group,right,starts,left,rules){
+  const geometry=gridGeometry(group,starts,right,left,rules),boundaries=geometry.boundaries,tableStart=boundaries[0]
+  const widths=boundaries.map((x,i)=>tw(Math.max(8,(boundaries[i+1]??geometry.right)-x)))
+  const border=['top','left','bottom','right','insideH','insideV'].map(k=>'<w:'+k+' w:val="single" w:sz="4" w:space="0" w:color="707070"/>').join('')
+  const cellBorders=i=>{const left=geometry.hidden[i],right=geometry.hidden[i+1];return left||right?'<w:tcBorders>'+(left?'<w:left w:val="nil"/>':'')+(right?'<w:right w:val="nil"/>':'')+'</w:tcBorders>':''}
+  const margins='<w:tblCellMar><w:top w:w="0" w:type="dxa"/><w:left w:w="60" w:type="dxa"/><w:bottom w:w="0" w:type="dxa"/><w:right w:w="60" w:type="dxa"/></w:tblCellMar>'
+  return '<w:tbl><w:tblPr><w:tblW w:type="dxa" w:w="'+widths.reduce((a,b)=>a+b,0)+'"/><w:jc w:val="left"/><w:tblInd w:type="dxa" w:w="'+tw(tableStart-left)+'"/><w:tblBorders>'+border+'</w:tblBorders><w:tblLayout w:type="fixed"/>'+margins+'</w:tblPr><w:tblGrid>'+widths.map(w=>'<w:gridCol w:w="'+w+'"/>').join('')+'</w:tblGrid>'+group.map(r=>'<w:tr>'+r.cs.map((c,i)=>'<w:tc><w:tcPr><w:tcW w:type="dxa" w:w="'+widths[i]+'"/>'+cellBorders(i)+'<w:vAlign w:val="top"/></w:tcPr><w:p><w:pPr><w:spacing w:before="0" w:after="0"/></w:pPr>'+runs(c)+'</w:p></w:tc>').join('')+'</w:tr>').join('')+'</w:tbl>'
 }
 export async function editablePage(page,content,pdf){
   const vp=page.getViewport({scale:1}),w=vp.width,h=vp.height
@@ -140,7 +163,7 @@ export async function editablePage(page,content,pdf){
   // Anchors come from complete, repeatedly aligned rows, not individual spaces.
   // Assign long/sparse cells to the established grid by run origin. This avoids
   // splitting a table when a long value reduces the gap to its next column.
-  const sourceRules=await gridRules(page,pdf,logical,sx,sy)
+  const rules=await verticalRules(page,pdf,logical,sx,sy)
   const match=(a,b)=>a.cs.length===b.cs.length&&a.cs.every((c,k)=>Math.abs(c[0].x-b.cs[k][0].x)<Math.max(6,b.size*.6))
   function mapRow(r,starts,sz){
     const tolerance=Math.max(9,sz*.65),cs=starts.map(()=>[])
@@ -183,8 +206,7 @@ export async function editablePage(page,content,pdf){
       }
       if(matched>=3&&group.length>=3&&group.every(r=>r.cs.every(c=>c.reduce((n,p)=>n+p.s.length,0)<=200))&&
         (starts.length>=3||group.slice(1).some(r=>r.cs.some(c=>/\d/.test(c.map(p=>p.s).join('')))))){
-        const bounds={x:starts[0],right:Math.max(...group.map(r=>r.end)),y:group[0].y-anchor.size,bottom:group.at(-1).y}
-        return {group,starts,next:k,rule:hasGrid(sourceRules,bounds)}
+        return {group,starts,next:k}
       }
     }
     return null
@@ -192,7 +214,7 @@ export async function editablePage(page,content,pdf){
   for(let i=0;i<rows.length;){
     const r=rows[i];let j=i+1
     const t=detect(i)
-    if(t){body+=table(t.group,w-right,t.starts,t.rule);prevY=t.group.at(-1).y;i=t.next;continue}
+    if(t){body+=table(t.group,w-right,t.starts,left,rules);prevY=t.group.at(-1).y;i=t.next;continue}
     const center=Math.abs((r.x+r.end)/2-w/2)<Math.max(4,w*.012)&&r.end-r.x<w*.75
     const align=center?'center':r.x>w*.55&&Math.abs(r.end-(w-right))<8?'right':'left'
     const indent=align==='left'?Math.max(0,r.x-left):0
