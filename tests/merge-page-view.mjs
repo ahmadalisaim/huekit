@@ -46,5 +46,13 @@ try{for(const width of [320,390,1280]){
  await rows.first().locator('.handle').focus();await p.keyboard.press('ArrowDown');assert.deepEqual(await seq(),['4-0','4-1','1-0','1-1','2-0'])
  await extract(['Charlie','Delta','Alpha','Bravo','Echo'])
  assert.equal(await p.locator('.page-gap').count(),6);assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+ // A cancelled gap chooser must not modify the order or affect the next append.
+ const [cancelChooser]=await Promise.all([p.waitForEvent('filechooser'),p.getByRole('button',{name:'Insert files before page 1',exact:true}).click()]);await cancelChooser.setFiles([])
+ await p.locator('#insert-files').dispatchEvent('cancel')
+ assert.deepEqual(await seq(),['4-0','4-1','1-0','1-1','2-0'])
+ await p.locator('#files').setInputFiles(last);await p.waitForFunction(()=>document.querySelectorAll('.page-item').length===6)
+ const [prepend]=await Promise.all([p.waitForEvent('filechooser'),p.getByRole('button',{name:'Insert files before page 1',exact:true}).click()]);await prepend.setFiles(png);await p.waitForFunction(()=>document.querySelectorAll('.page-item').length===7)
+ const [append]=await Promise.all([p.waitForEvent('filechooser'),p.getByRole('button',{name:'Insert files after page 7',exact:true}).click()]);await append.setFiles(last);await p.waitForFunction(()=>document.querySelectorAll('.page-item').length===8)
+ assert.deepEqual(await seq(),['6-0','4-0','4-1','1-0','1-1','2-0','5-0','7-0'])
  assert.deepEqual(errors,[]);assert.deepEqual(network,[]);console.log(width+'px: mixed exact-gap insertion, thumbnails, real drag, keyboard reorder, file removal/regroup and both exports passed');await ctx.close()
 }}finally{await browser.close();if(server)await new Promise(r=>server.httpServer.close(r))}
