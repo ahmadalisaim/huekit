@@ -37,7 +37,9 @@ try {
     }
     await checkFooter(false)
     const originalCard = await card.boundingBox()
-    await page.setViewportSize({ width, height: 1800 })
+    // Size a genuinely short-content viewport even as the directory gains tools.
+    const tallHeight = Math.max(1800, await page.evaluate(() => document.documentElement.scrollHeight + 200))
+    await page.setViewportSize({ width, height: tallHeight })
     await checkFooter(true)
     assert.deepEqual(await card.boundingBox(), originalCard, 'Extra height does not move tool cards')
     const search = page.getByRole('searchbox', { name: 'Search tools' })
