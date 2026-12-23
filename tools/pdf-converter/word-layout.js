@@ -78,10 +78,37 @@ function cells(row){
   }
   return cs
 }
-function table(group,right){
-  const starts=group[0].cs.map(c=>c[0].x),widths=starts.map((x,i)=>tw(Math.max(8,(starts[i+1]??right)-x)))
-  const border=['top','left','bottom','right','insideH','insideV'].map(k=>'<w:'+k+' w:val="single" w:sz="4" w:color="BFBFBF"/>').join('')
+function table(group,right,starts,rule){
+  const widths=starts.map((x,i)=>tw(Math.max(8,(starts[i+1]??right)-x)))
+  const border=['top','left','bottom','right','insideH','insideV'].map(k=>'<w:'+k+(rule?' w:val="single" w:sz="4" w:color="BFBFBF"/>':' w:val="nil"/>')).join('')
   return '<w:tbl><w:tblPr><w:tblW w:type="dxa" w:w="'+widths.reduce((a,b)=>a+b,0)+'"/><w:tblBorders>'+border+'</w:tblBorders><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid>'+widths.map(w=>'<w:gridCol w:w="'+w+'"/>').join('')+'</w:tblGrid>'+group.map(r=>'<w:tr>'+r.cs.map((c,i)=>'<w:tc><w:tcPr><w:tcW w:type="dxa" w:w="'+widths[i]+'"/></w:tcPr><w:p><w:pPr><w:spacing w:after="0"/></w:pPr>'+runs(c)+'</w:p></w:tc>').join('')+'</w:tr>').join('')+'</w:tbl>'
+}
+// Only draw a visible grid when independent source strokes support one.
+async function gridRules(page,pdf,vp,sx,sy){
+  const rules=[]
+  try{
+    const ops=await page.getOperatorList(),O=pdf.OPS
+    if(ops.fnArray.length>200000)return rules
+    let mat=vp.transform,stack=[]
+    for(let i=0;i<ops.fnArray.length;i++){
+      const op=ops.fnArray[i],a=ops.argsArray[i]
+      if(op===O.save)stack.push(mat)
+      else if(op===O.restore&&stack.length)mat=stack.pop()
+      else if(op===O.transform)mat=pdf.Util.transform(mat,a)
+      else if(op===O.constructPath && [O.stroke,O.closeStroke].includes(a?.[0])&&a[2]?.length===4){
+        const [x0,y0,x1,y1]=a[2],p=pdf.Util.applyTransform([x0,y0],mat),q=pdf.Util.applyTransform([x1,y1],mat)
+        const x=Math.min(p[0],q[0])*sx,y=Math.min(p[1],q[1])*sy,ww=Math.abs(p[0]-q[0])*sx,hh=Math.abs(p[1]-q[1])*sy
+        if(ww>20&&hh<1.5)rules.push({x,y,w:ww,h:0})
+        if(hh>15&&ww<1.5)rules.push({x,y,w:0,h:hh})
+      }
+    }
+  }catch{}
+  return rules
+}
+function hasGrid(lines,b){
+  const horizontal=lines.filter(l=>l.w&&l.y>=b.y-18&&l.y<=b.bottom+18&&l.x<=b.x+10&&l.x+l.w>=b.right-8)
+  const vertical=lines.filter(l=>l.h&&l.x>=b.x-15&&l.x<=b.right+80&&l.y<=b.y+8&&l.y+l.h>=b.bottom-5)
+  return horizontal.length>=3&&vertical.length>=3
 }
 export async function editablePage(page,content,pdf){
   const vp=page.getViewport({scale:1}),w=vp.width,h=vp.height
@@ -110,19 +137,51 @@ export async function editablePage(page,content,pdf){
   const top=clamp(rows.length?rows[0].y-rows[0].size:36,0,h*.25),bottom=Math.min(top,Math.max(0,h-(rows.at(-1)?.y??h)-3),h*.12)
   const margin={left,right,top,bottom}
   let body='',prevY=top
+  // Anchors come from complete, repeatedly aligned rows, not individual spaces.
+  // Assign long/sparse cells to the established grid by run origin. This avoids
+  // splitting a table when a long value reduces the gap to its next column.
+  const sourceRules=await gridRules(page,pdf,logical,sx,sy)
   const match=(a,b)=>a.cs.length===b.cs.length&&a.cs.every((c,k)=>Math.abs(c[0].x-b.cs[k][0].x)<Math.max(6,b.size*.6))
-  for(let i=0;i<rows.length;){
-    const r=rows[i];let j=i+1
-    if(r.cs.length>=2&&r.cs.length<=12){
-      while(j<rows.length&&match(r,rows[j])&&rows[j].y-rows[j-1].y<=Math.max(30,r.size*2.7))j++
-      // Repeated coordinates alone also occur in newspaper columns. Require compact
-      // cells and a numeric column or three aligned columns on at least 3 rows.
-      const candidate=rows.slice(i,j)
-      if(candidate.length>=3&&candidate.every(x=>x.cs.every(c=>c.reduce((s,p)=>s+p.s.length,0)<=70))&&
-        (r.cs.length>=3||candidate.slice(1).some(x=>x.cs.some(c=>/\d/.test(c.map(p=>p.s).join('')))))){
-        body+=table(candidate,w-right);prevY=rows[j-1].y;i=j;continue
+  function mapRow(r,starts,sz){
+    const tolerance=Math.max(6,sz*.65),cs=starts.map(()=>[])
+    if(r.x<starts[0]-tolerance)return null
+    for(const p of r.a){
+      let k=0
+      while(k+1<starts.length&&p.x>=starts[k+1]-tolerance)k++
+      cs[k].push(p)
+    }
+    const count=cs.filter(c=>c.length).length
+    // Reject prose or a lone heading. Rows with a missing cell are valid.
+    if(count<2||!cs.every((c,k)=>!c.length||Math.abs(c[0].x-starts[k])<=tolerance))return null
+    return {...r,cs}
+  }
+  function detect(i){
+    const first=rows[i],limit=Math.min(rows.length,i+5)
+    for(let seed=i;seed<limit;seed++){
+      const anchor=rows[seed]
+      if(anchor.cs.length<2||anchor.cs.length>12)continue
+      const starts=anchor.cs.map(c=>c[0].x),group=[]
+      let matched=0,k=i
+      const maxGap=Math.max(30,anchor.size*2.7)
+      for(;k<rows.length;k++){
+        if(k>i&&rows[k].y-rows[k-1].y>maxGap)break
+        const r=mapRow(rows[k],starts,anchor.size)
+        if(!r)break
+        group.push(r)
+        if(match(anchor,rows[k]))matched++
+      }
+      if(matched>=3&&group.length>=3&&group.every(r=>r.cs.every(c=>c.reduce((n,p)=>n+p.s.length,0)<=200))&&
+        (starts.length>=3||group.slice(1).some(r=>r.cs.some(c=>/\d/.test(c.map(p=>p.s).join('')))))){
+        const bounds={x:starts[0],right:Math.max(...group.map(r=>r.end)),y:group[0].y-anchor.size,bottom:group.at(-1).y}
+        return {group,starts,next:k,rule:hasGrid(sourceRules,bounds)}
       }
     }
+    return null
+  }
+  for(let i=0;i<rows.length;){
+    const r=rows[i];let j=i+1
+    const t=detect(i)
+    if(t){body+=table(t.group,w-right,t.starts,t.rule);prevY=t.group.at(-1).y;i=t.next;continue}
     const center=Math.abs((r.x+r.end)/2-w/2)<Math.max(4,w*.012)&&r.end-r.x<w*.75
     const align=center?'center':r.x>w*.55&&Math.abs(r.end-(w-right))<8?'right':'left'
     const indent=align==='left'?Math.max(0,r.x-left):0
