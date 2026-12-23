@@ -1,12 +1,14 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>PDF Editor | HueKit</title><link rel="icon" href="../../hub-mark.svg">  <script type="module" crossorigin src="../../assets/pdfEditor-DnJl5mMa.js"></script>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><script>try{document.documentElement.classList.toggle('dark',localStorage.getItem('theme')==='dark')}catch{}</script><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#f6f7fb"><title>PDF Editor | HueKit</title><link rel="icon" href="../../hub-mark.svg">  <script type="module" crossorigin src="../../assets/pdfEditor-DoRWrClF.js"></script>
   <link rel="modulepreload" crossorigin href="../../assets/modulepreload-polyfill-BonPLR5H.js">
+  <link rel="modulepreload" crossorigin href="../../assets/hub-theme-B4RDd-eF.js">
   <link rel="modulepreload" crossorigin href="../../assets/rolldown-runtime-DUjHZjTj.js">
   <link rel="modulepreload" crossorigin href="../../assets/es-C5FAGU0u.js">
   <link rel="modulepreload" crossorigin href="../../assets/pdf.worker.min-D5aKbsAQ.js">
   <link rel="stylesheet" crossorigin href="../../assets/pdfEditor-BcKJEda3.css">
+  <link rel="stylesheet" crossorigin href="../../assets/tool-theme-J45-8v_C.css">
   <link rel="stylesheet" crossorigin href="../../assets/manrope-DYuda_4C.css">
 </head><body>
-<header><a href="../../">← HueKit</a><span> / Document tools</span><details class="tool-drop" id="file-tools" hidden><summary>File</summary><div class="tool-options"><button id="change-file">Change PDF</button><button id="close-file">Close PDF</button></div></details></header>
+<header><a href="../../">← HueKit</a><span> / Document tools</span><details class="tool-drop" id="file-tools" hidden><summary>File</summary><div class="tool-options"><button id="change-file">Change PDF</button><button id="close-file">Close PDF</button></div></details><button type="button" class="hk-theme-toggle" id="theme" hidden aria-label="Switch to dark mode"><svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.461.402.803a6.5 6.5 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"/></svg><svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/></svg></button></header>
 <main><section id="landing"><p class="eyebrow">HUEKIT · DOCUMENT STUDIO</p><h1>PDF Editor</h1><p class="lead">Mark up, sign and save a copy. Your file stays in this browser.</p>
 <div id="drop"><strong>Drop a PDF here</strong><span> or </span><label class="btn">Choose PDF<input id="file" disabled type="file" accept="application/pdf,.pdf"></label></div></section>
 <p id="status" role="status" hidden></p>
