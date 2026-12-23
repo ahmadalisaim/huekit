@@ -27,7 +27,7 @@ const left=el('div','hk-bar-left');left.append(toggle,name);
 const actions=el('div','hk-actions');const sw=el('button','hk-chrome-button');sw.type='button';sw.title='Switch tools (Ctrl+K)';sw.append(icon('search'),el('span','','Switch tools'),el('kbd','','Ctrl K'));sw.onclick=open
 const mode=el('button','hk-chrome-button hk-theme');mode.type='button';mode.append(icon('theme'));function theme(dark){if(isTauri())getCurrentWindow().setTheme(dark?'dark':'light').catch(()=>console.warn('Windows title-bar theme is unavailable'));doc.classList.toggle('hk-night',dark);mode.title=dark?'Use light workspace':'Use dark workspace';mode.setAttribute('aria-label',mode.title);mode.setAttribute('aria-pressed',String(dark))}
 let night=false;try{night=localStorage.getItem('theme')==='dark'}catch{}theme(night)
-function syncTheme(){const embedded=document.querySelector('#hk-tool-frame')?.contentDocument;if(embedded?.querySelector('#help')&&embedded.body.classList.contains('dark')!==doc.classList.contains('hk-night'))embedded.querySelector('#theme')?.click()}
+function syncTheme(){const embedded=document.querySelector('#hk-tool-frame')?.contentDocument;if(embedded?.location.pathname.split('/').includes('hue-pdf')&&embedded.body.classList.contains('dark')!==doc.classList.contains('hk-night'))embedded.querySelector('#theme')?.click()}
 mode.onclick=()=>{const dark=!doc.classList.contains('hk-night');theme(dark);syncTheme();try{localStorage.setItem('theme',dark?'dark':'')}catch{}}
 
 actions.append(sw,mode);bar.append(left,actions);document.body.prepend(rail,bar)
