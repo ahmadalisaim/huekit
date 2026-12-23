@@ -15,9 +15,9 @@ const formats={
 }
 const mime={xlsx:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',pptx:'application/vnd.openxmlformats-officedocument.presentationml.presentation',txt:'text/plain;charset=utf-8',jpg:'image/jpeg',png:'image/png',zip:'application/zip'}
 const fmt=()=>document.querySelector('[name="fmt"]:checked').value
-let file,job,url,busy=false
-function clear(){if(url)URL.revokeObjectURL(url);url=null;$('download').hidden=true;$('download').removeAttribute('href')}
-function update(){const f=fmt();$('hint').textContent=formats[f][1];$('run').textContent='Convert to '+formats[f][0];$('run').disabled=!file||busy;$('file').disabled=busy;$('formats').disabled=busy;$('cancel').hidden=!busy}
+let file,job,output,busy=false
+function clear(){if(output)URL.revokeObjectURL(output.url);output=null}
+function update(){const f=fmt();$('hint').textContent=formats[f][1];$('run').textContent=busy?'Converting\u2026':output?'Download '+output.ext.toUpperCase():'Convert PDF';$('run').setAttribute('aria-busy',String(busy));$('run').disabled=!file||busy;$('file').disabled=busy;$('formats').disabled=busy;$('cancel').hidden=!busy}
 $('file').onchange=()=>{clear();file=$('file').files[0];if(file&&(!file.size||file.size>50*1024*1024)){file=null;$('file').value='';say('Choose a nonempty PDF of 50 MB or less.')}else say(file?'Ready to convert.':'Choose a PDF to start.');$('file-info').textContent=file?file.name:'Up to 50 MB and 100 pages. The original stays unchanged.';update()}
 $('formats').onchange=()=>{clear();update();say(file?'Ready to convert.':'Choose a PDF to start.')}
 $('cancel').onclick=()=>{if(job){job.cancelled=true;job.task?.destroy().catch(()=>{});say('Cancelling…')}}
@@ -34,6 +34,7 @@ async function raster(page,ext){
 }
 $('run').onclick=async()=>{
   if(!file||busy)return
+  if(output){const a=document.createElement('a');a.href=output.url;a.download=output.name;a.hidden=true;document.body.append(a);a.click();a.remove();return}
   clear();busy=true;update();const j=job={cancelled:false},f=fmt(),base=(file.name.replace(/\.pdf$/i,'').replace(/[<>:"/\\|?*\x00-\x1f]/g,'-').trim()||'document').slice(0,100)
   let ext=f,blob,blank=0,total=0,itemCount=0,textLen=0
   try{
@@ -67,9 +68,9 @@ $('run').onclick=async()=>{
     else if(f==='txt')blob=new Blob([pages.map(rows=>rows.map(r=>r.map(c=>c.s).join('\t')).join('\n')).join('\n\f\n')],{type:mime.txt})
     else if(f==='pptx')blob=await deck.write({outputType:'blob',compression:true})
     else if(count>1){ext='zip';blob=new Blob([zipSync(imgs,{level:0})],{type:mime.zip})}
-    check(j);url=URL.createObjectURL(blob);const out=$('download');out.href=url;out.download=base+(ext==='zip'?'-'+f:'')+'.'+ext;out.textContent='Download '+ext.toUpperCase();out.hidden=false
+    check(j);output={url:URL.createObjectURL(blob),name:base+(ext==='zip'?'-'+f:'')+'.'+ext,ext}
     say('Ready: '+count+(count===1?' page.':' pages.')+(blank?' '+blank+' page(s) had no selectable text and are blank in the export.':''))
   }catch(e){say(j.cancelled?'Cancelled.':e.name==='PasswordException'?'This PDF is password-protected. Use an unprotected original.':'Could not convert: '+e.message)}
   finally{try{await j.task?.destroy()}catch{}job=null;busy=false;update()}
 }
-window.addEventListener('pagehide',clear);update();say('Choose a PDF to start.')
+window.addEventListener('pagehide',e=>{if(!e.persisted)clear()});update();say('Choose a PDF to start.')

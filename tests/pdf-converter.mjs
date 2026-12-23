@@ -15,18 +15,26 @@ const fixture={name:'Items.pdf',mimeType:'application/pdf',buffer:Buffer.from(aw
 const blank=await PDFDocument.create();blank.addPage([180,120]).drawRectangle({x:10,y:15,width:40,height:30,color:rgb(.2,.3,.8)})
 const blankFile={name:'Drawing.pdf',mimeType:'application/pdf',buffer:Buffer.from(await blank.save())}
 const browser=await chromium.launch({channel:process.env.BROWSER_CHANNEL||'msedge'})
-try{for(const width of [1280,320]){
+try{for(const width of [1280,390,320]){
  const page=await browser.newPage({viewport:{width,height:720}}),errors=[],external=[]
  page.setDefaultTimeout(25000)
  page.on('pageerror',e=>errors.push(e.message));page.on('request',r=>{if(/^https?:/.test(r.url())&&(new URL(r.url()).origin!==home.origin||r.method()!=='GET'))external.push([r.method(),r.url()])})
  await page.goto(home.href);await page.locator('#tool-search').fill('xlsx');await page.locator('#tool-grid').getByRole('link',{name:/PDF Converter/}).click()
  assert.equal(await page.title(),'PDF Converter | HueKit');assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
  await page.waitForFunction(()=>!document.querySelector('#file').disabled)
+ assert.equal(await page.locator('#run').isDisabled(),true)
  await page.locator('#file').setInputFiles(fixture)
+ await page.evaluate(()=>{window.originalAction=document.querySelector('#run');window.geom=()=>{const r=window.originalAction.getBoundingClientRect();return [r.x+scrollX,r.y+scrollY,r.width,r.height].map(Math.round)};document.addEventListener('click',e=>{if(e.target===window.originalAction&&window.originalAction.disabled)window.converting=[window.originalAction.textContent,window.originalAction.getAttribute('aria-busy'),window.geom()]})})
  async function result(ext,fileExt){
-  await page.locator('[name=fmt][value='+ext+']').check();await page.locator('#run').click()
-  await page.waitForFunction(()=>!document.querySelector('#run').disabled);assert.ok(await page.locator('#download').isVisible(),await page.locator('#status').textContent())
-  const ready=page.waitForEvent('download');await page.locator('#download').click();const d=await ready;assert.equal(d.suggestedFilename().split('.').at(-1),fileExt);return new Uint8Array(await readFile(await d.path()))
+  await page.locator('[name=fmt][value='+ext+']').check()
+  const run=page.locator('#run');assert.equal(await run.textContent(),'Convert PDF')
+  const before=await page.evaluate(()=>window.geom());await run.click()
+  await page.waitForFunction(()=>!document.querySelector('#run').disabled)
+  assert.equal(await run.textContent(),'Download '+fileExt.toUpperCase(),await page.locator('#status').textContent())
+  const state=await page.evaluate(()=>[window.converting,window.geom(),window.originalAction===document.querySelector('#run')]);assert.deepEqual(state,[['Converting\u2026','true',before],before,true])
+  assert.equal(await page.getByRole('link',{name:/Download/}).count(),0)
+  async function download(){const ready=page.waitForEvent('download');await run.click();const d=await ready;assert.equal(d.suggestedFilename().split('.').at(-1),fileExt);return new Uint8Array(await readFile(await d.path()))}
+  const out=await download();if(ext==='txt')assert.deepEqual(await download(),out);return out
  }
  for(const ext of ['txt','xlsx','docx','pptx','jpg','png']){
   const bytes=await result(ext,['jpg','png'].includes(ext)?'zip':ext)
@@ -50,7 +58,7 @@ try{for(const width of [1280,320]){
   if(ext==='pptx'){const slides=Object.keys(files).filter(k=>/^ppt\/slides\/slide\d+\.xml$/.test(k));assert.equal(slides.length,2);for(const k of slides)assert.match(strFromU8(files[k]),/<p:pic>/);assert.equal(Object.keys(files).filter(k=>/^ppt\/media\/.*\.(jpe?g)$/i.test(k)).length,2)}
  }
  await page.locator('#file').setInputFiles(blankFile)
- for(const ext of ['txt','docx','xlsx']){await page.locator('[name=fmt][value='+ext+']').check();await page.locator('#run').click();await page.getByText(/No selectable text found/).waitFor();assert.equal(await page.locator('#download').isVisible(),false)}
+ for(const ext of ['txt','docx','xlsx']){await page.locator('[name=fmt][value='+ext+']').check();await page.locator('#run').click();await page.getByText(/No selectable text found/).waitFor();assert.equal(await page.locator('#run').textContent(),'Convert PDF')}
  const jpg=await result('jpg','jpg');assert.deepEqual(Array.from(jpg.slice(0,3)),[255,216,255])
  await page.locator('#file').setInputFiles({name:'invalid.pdf',mimeType:'application/pdf',buffer:Buffer.from('not a PDF')});await page.locator('#run').click();await page.getByText(/Could not convert/).waitFor()
  assert.deepEqual(errors,[]);assert.deepEqual(external,[]);await page.close();console.log(width+'px: all six downloads, OOXML relationships, text cells, page dimensions, image-only and invalid PDF handling passed.')
