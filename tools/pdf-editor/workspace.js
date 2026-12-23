@@ -19,10 +19,7 @@ export function createWorkspace({pageState, jump, move, pageView, render}) {
    rows.forEach((row,i)=>{
     const b=document.createElement('button');b.className='thumb';b.dataset.index=i;b.dataset.pageId=row.id;b.draggable=true
     const c=document.createElement('canvas');c.width=83;c.height=100;c.setAttribute('aria-hidden','true')
-    const caption=document.createElement('span');caption.className='thumb-caption'
-    const number=document.createElement('span');number.textContent='Page '+(i+1)
-    const indicator=document.createElement('span');indicator.className='thumb-current';indicator.textContent='Current';indicator.setAttribute('aria-hidden','true')
-    caption.append(number,indicator);b.append(c,caption)
+    b.append(c,document.createTextNode('Page '+(i+1)))
     b.onclick=()=>jump(row.id)
     b.onkeydown=async e=>{
      if(e.key==='ArrowDown'||e.key==='ArrowUp'){

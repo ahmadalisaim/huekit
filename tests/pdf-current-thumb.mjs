@@ -15,8 +15,9 @@ try{for(const width of [1280,390,320])for(const dark of [false,true]){
  const thumb=page.locator('.thumb[aria-current=true]')
  await wait(0);await page.locator('.thumb').nth(3).click();await wait(3)
  await page.evaluate(()=>{const s=document.querySelector('.scroll'),t=document.querySelector('[data-slot="6"]');s.scrollTop+=t.getBoundingClientRect().top-s.getBoundingClientRect().top});await wait(6)
- const styles=await thumb.evaluate(b=>{const s=getComputedStyle(b),other=getComputedStyle(b.previousElementSibling);return [s.borderTopColor,s.backgroundColor,other.backgroundColor,getComputedStyle(b.querySelector('.thumb-current')).display,getComputedStyle(b.querySelector('.thumb-caption')).backgroundColor]})
- if(dark){assert.equal(styles[0],'rgb(196, 168, 255)');assert.equal(styles[1],'rgb(57, 40, 83)');assert.notEqual(styles[1],styles[2]);assert.equal(styles[4],'rgb(211, 188, 255)');assert.notEqual(styles[3],'none')}else assert.equal(styles[3],'none')
+ const styles=await thumb.evaluate(b=>{const s=getComputedStyle(b),other=getComputedStyle(b.previousElementSibling);return {border:[s.borderTopWidth,s.borderRightWidth,s.borderBottomWidth,s.borderLeftWidth],color:s.borderTopColor,shadow:s.boxShadow,base:s.backgroundColor,other:other.backgroundColor,text:s.color,otherText:other.color,paper:getComputedStyle(b.querySelector('canvas')).backgroundColor}})
+ assert.equal(await thumb.textContent(),'Page 7');assert.equal(styles.paper,'rgb(255, 255, 255)')
+ if(dark){assert.deepEqual(styles.border,['2px','2px','2px','2px']);assert.equal(styles.color,'rgb(196, 168, 255)');assert.equal(styles.shadow,'none');assert.equal(styles.base,styles.other);assert.equal(styles.text,styles.otherText)}
  if(out)await page.locator('#page-panel').screenshot({path:out+'/rail-'+width+'-'+(dark?'dark':'light')+'.png'})
  await page.close();console.log(width,(dark?'dark':'light'),'selected page 7 via scroll, manual click and palette checks passed')
 }}finally{await browser.close()}
