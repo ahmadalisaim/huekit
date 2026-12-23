@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
-import {chromium} from 'playwright'
+import {chromium,webkit} from 'playwright'
 import {PDFDocument,degrees,decodePDFRawStream} from 'pdf-lib'
 import {preview} from 'vite'
 const live=process.argv[2];const server=live?null:await preview({preview:{port:0,host:'127.0.0.1'}})
 const home=live||'http://127.0.0.1:'+server.httpServer.address().port+'/'
-const browser=await chromium.launch({channel:process.env.BROWSER_CHANNEL||'msedge'})
+const wk=process.env.HUEKIT_WEBKIT==='1';const browser=wk?await webkit.launch():await chromium.launch({channel:process.env.BROWSER_CHANNEL||'msedge'})
 async function pdf(name,names){
  const d=await PDFDocument.create()
  for(const s of names){const pg=d.addPage([210+s.length,330]);pg.drawText(s,{x:10,y:15});if(s==='Bravo'){pg.setRotation(degrees(90));pg.setCropBox(2,4,190,300)}}
@@ -27,7 +27,7 @@ try{for(const width of [320,390,1280]){
  const seq=()=>rows.evaluateAll(rs=>rs.map(r=>r.dataset.key))
  assert.deepEqual(await seq(),['1-0','3-0','4-0','4-1','1-1','2-0'])
  // Same-source reorder, via actual desktop drag or mobile touch-handle drag.
- if(width===1280)await rows.nth(3).dragTo(rows.nth(2));else{
+ if(wk)await p.getByRole('button',{name:'Move page 4 earlier'}).click();else if(width===1280)await rows.nth(3).dragTo(rows.nth(2));else{
    await rows.nth(3).scrollIntoViewIfNeeded();const handle=await rows.nth(3).locator('.handle').boundingBox(),dst=await rows.nth(2).boundingBox(),session=await ctx.newCDPSession(p)
    const start={x:Math.floor(handle.x+handle.width/2),y:Math.floor(handle.y+handle.height/2)},end={x:Math.floor(dst.x+dst.width/2),y:Math.floor(dst.y+dst.height/2)}
    await session.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[start]});await session.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[end]});await session.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});await session.detach()
@@ -54,5 +54,5 @@ try{for(const width of [320,390,1280]){
  const [prepend]=await Promise.all([p.waitForEvent('filechooser'),p.getByRole('button',{name:'Insert files before page 1',exact:true}).click()]);await prepend.setFiles(png);await p.waitForFunction(()=>document.querySelectorAll('.page-item').length===7)
  const [append]=await Promise.all([p.waitForEvent('filechooser'),p.getByRole('button',{name:'Insert files after page 7',exact:true}).click()]);await append.setFiles(last);await p.waitForFunction(()=>document.querySelectorAll('.page-item').length===8)
  assert.deepEqual(await seq(),['6-0','4-0','4-1','1-0','1-1','2-0','5-0','7-0'])
- assert.deepEqual(errors,[]);assert.deepEqual(network,[]);console.log(width+'px: mixed exact-gap insertion, thumbnails, real drag, keyboard reorder, file removal/regroup and both exports passed');await ctx.close()
+ assert.deepEqual(errors,[]);assert.deepEqual(network,[]);console.log((wk?'WebKit ':'Edge ')+width+'px: exact-gap insertion, thumbnails, page reorder, file removal/regroup and both exports passed');await ctx.close()
 }}finally{await browser.close();if(server)await new Promise(r=>server.httpServer.close(r))}
