@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';import {PDFDocument,StandardFonts,rgb,degrees} from 'pdf-lib';import {unzipSync,strFromU8} from 'fflate';
-export async function nativeWord(page,png,exported,batch=false){
+export async function nativeWord(page,png,exported,batch=false,shortForm=false){
 const doc=await PDFDocument.create()
 const bold=await doc.embedFont(StandardFonts.HelveticaBold),regular=await doc.embedFont(StandardFonts.Helvetica),italic=await doc.embedFont(StandardFonts.HelveticaOblique)
 const a=doc.addPage([612,792])
@@ -34,10 +34,13 @@ art.drawImage(await rasterDoc.embedPng(Buffer.from(png,'base64')),{x:0,y:0,width
  frame(30,94,552,119);centered('Engineering report',306,107,13,heavy);centered('Inspection notes',306,121,13,heavy)
  centered('One compact table with centered values.',306,134,10);centered('Results',306,157,12,heavy)
  const bx=[31,76,121,192,268,426,457,513,582]
- const values=[[['Ref'],['Lot'],['Part'],['Type'],['Description'],['Qty'],['Test','state'],['Sign','off']],[['003'],['Blue','panel'],['Left','housing'],['Thin'],['Brushed','aluminum'],['7'],['Ready'],['Yes']]]
+ const values=[[['Ref'],['Lot'],['Part'],['Type'],['Description'],['Qty'],['Test','state'],['Sign','off']],[['003'],['Blue','panel'],['Left','housing'],['Thin'],['Brushed','aluminum'],['WXYZ'],['WXYZ'],['Yes']]]
  for(let r=0;r<2;r++)for(let c=0;c<8;c++){const t=162+r*25.5,w=bx[c+1]-bx[c],lines=values[r][c]
    frame(bx[c],t,w,25.5,true);frame(bx[c]+.3,t+.3,w-.6,24.9)
-   lines.forEach((v,n)=>centered(v,bx[c]+w/2,t+(lines.length===1?16:10)+n*10,8,r?sans:heavy))
+   // A PDF producer can emit neighboring repeated cell values in one text
+   // operation. A single merged item spans columns 6 and 7 here.
+   if(r===1&&c===5)form.drawText('WXYZ WXYZ',{x:427.9,y:792-(t+16),size:9.27,font:sans})
+   else if(!(r===1&&c===6))lines.forEach((v,n)=>centered(v,bx[c]+w/2,t+(lines.length===1?16:10)+n*10,8,r?sans:heavy))
  }
  centered('Review completed',306,224,9);centered('Example data only',306,235,9)
  const illustrated=await wrap(formDoc,'synthetic-form.pdf')
@@ -64,6 +67,14 @@ art.drawImage(await rasterDoc.embedPng(Buffer.from(png,'base64')),{x:0,y:0,width
    },xml)
    assert.ok(!info.error);return {files,info}
   }
+  if(shortForm){await page.getByRole('button',{name:'Remove synthetic-invoice.pdf',exact:true}).click();
+  await page.locator('#file').setInputFiles(illustrated);await page.locator('#word-editable').check()
+  const formOut=await convert('synthetic-form.docx','illustrated')
+  assert.deepEqual(formOut.info.tables,values.length?[values.map(r=>r.map(c=>c.join('')))]:[], 'two actual rows, all eight native cells, no wrapped text lost')
+  assert.equal(formOut.info.pictures,2)
+  assert.equal(formOut.info.grids[0].filter(b=>b[1]==='single').length,6)
+  assert.ok(formOut.info.widths[0].every((v,i)=>Math.abs(v/20-(bx[i+1]-bx[i]))<2),'source column widths')
+  console.log('PASS packaged Word editable 2x8 illustrated form, duplicate adjacent values, wrapped cells, six grid borders and two pictures.');return;}
   let {info}=await convert('synthetic-invoice.docx','editable')
   assert.deepEqual(info.sizes,[[12240,15840],[11900,8400]])
   assert.equal(info.text.split('Quarterly summary').length-1,1);assert.equal(info.text.split('Second page').length-1,1);assert.match(info.text,/Second page/)
@@ -81,13 +92,6 @@ art.drawImage(await rasterDoc.embedPng(Buffer.from(png,'base64')),{x:0,y:0,width
    const [w,h]=await page.evaluate(async data=>{const img=await createImageBitmap(new Blob([Uint8Array.from(data)]));const s=[img.width,img.height];img.close();return s},Array.from(v));assert.equal(w>h,i===1)
   }
   await page.getByRole('button',{name:'Remove synthetic-invoice.pdf',exact:true}).click()
-  await page.locator('#file').setInputFiles(illustrated);await page.locator('#word-editable').check()
-  const formOut=await convert('synthetic-form.docx','illustrated')
-  assert.deepEqual(formOut.info.tables,values.length?[values.map(r=>r.map(c=>c.join('')))]:[], 'two actual rows, all eight native cells, no wrapped text lost')
-  assert.equal(formOut.info.pictures,2)
-  assert.equal(formOut.info.grids[0].filter(b=>b[1]==='single').length,6)
-  assert.ok(formOut.info.widths[0].every((v,i)=>Math.abs(v/20-(bx[i+1]-bx[i]))<2),'source column widths')
-  await page.getByRole('button',{name:'Remove synthetic-form.pdf',exact:true}).click()
   await page.locator('#file').setInputFiles(scan);await mode.check()
   const scanOut=await convert('synthetic-scan.docx','scan');assert.equal(scanOut.info.pictures,1);assert.equal(scanOut.info.text.trim(),'')
 console.log('PASS native editable Word styles, wrapped 2x8 grid, pictures, rotated sections and scanned-page appearance.');}
