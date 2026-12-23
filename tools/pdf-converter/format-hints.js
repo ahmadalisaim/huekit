@@ -1,0 +1,8 @@
+export const formats={
+  docx:['Word','Extracts selectable text as editable paragraphs. Complex columns and original styling may not carry over.'],
+  xlsx:['Excel','Infers rows and columns from selectable text. One sheet per page; all values are text so IDs keep leading zeros. Review the result before calculating.'],
+  pptx:['PowerPoint','Preserves the appearance as one page image per slide. Individual words and shapes are not editable.'],
+  txt:['plain text','Extracts selectable text in approximate reading order. Columns and tables may need cleanup.'],
+  jpg:['JPG','Saves one JPG per page, bundled into a ZIP for multiple pages. Up to 144 dpi, with a 2400-pixel long edge.'],
+  png:['PNG','Saves one PNG per page, bundled into a ZIP for multiple pages. Up to 144 dpi, with a 2400-pixel long edge.']
+}
