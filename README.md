@@ -26,6 +26,10 @@ The build produces `dist/`. Serve it with an HTTP static host that serves direct
 
 `npm test` runs the PDF transformation unit tests. Run `npm run test:browser` with the dev server on `127.0.0.1:5173`, or set `HUEKIT_TEST_URL` to the root of a running preview. Browser tests use Microsoft Edge unless `BROWSER_CHANNEL` names a different installed Playwright channel.
 
+## Reduce PDF Size
+
+Open **Reduce PDF Size** from the catalog or `/tools/reduce-pdf-size/`. Your file stays in a browser worker. Keep image quality repacks PDF objects and suitable uncompressed page content; Balanced and Smallest file can also resize and recompress ordinary supported JPEG photos. Text and vector page contents are never rasterized. Images with special masks, color spaces or unusual metadata are left as they are. Size reduction depends on the source, and only a smaller output is offered. Password-protected and signature-bearing files are not processed. Input limit: 60 MB and 1,500 pages.
+
 ## Add a tool
 
 Give each tool its own directory in `tools/` with an `index.html`. Register the route in `tools/catalog.js` and add it to the build inputs in `vite.config.js`. Keep tool-specific file handling and styles inside the tool's own page; verify local and production navigation and check the new tool at a mobile width before publishing.
