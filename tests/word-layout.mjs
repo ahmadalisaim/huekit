@@ -46,10 +46,13 @@ try{
  frame(30,94,552,119);centered('Engineering report',306,107,13,heavy);centered('Inspection notes',306,121,13,heavy)
  centered('One compact table with centered values.',306,134,10);centered('Results',306,157,12,heavy)
  const bx=[31,76,121,192,268,426,457,513,582]
- const values=[[['Ref'],['Lot'],['Part'],['Type'],['Description'],['Qty'],['Test','state'],['Sign','off']],[['003'],['Blue','panel'],['Left','housing'],['Thin'],['Brushed','aluminum'],['7'],['Ready'],['Yes']]]
+ const values=[[['Ref'],['Lot'],['Part'],['Type'],['Description'],['Qty'],['Test','state'],['Sign','off']],[['003'],['Blue','panel'],['Left','housing'],['Thin'],['Brushed','aluminum'],['WXYZ'],['WXYZ'],['Yes']]]
  for(let r=0;r<2;r++)for(let c=0;c<8;c++){const t=162+r*25.5,w=bx[c+1]-bx[c],lines=values[r][c]
    frame(bx[c],t,w,25.5,true);frame(bx[c]+.3,t+.3,w-.6,24.9)
-   lines.forEach((v,n)=>centered(v,bx[c]+w/2,t+(lines.length===1?16:10)+n*10,8,r?sans:heavy))
+   // A PDF producer can emit neighboring repeated cell values in one text
+   // operation. A single merged item spans columns 6 and 7 here.
+   if(r===1&&c===5)form.drawText('WXYZ WXYZ',{x:427.9,y:792-(t+16),size:9.27,font:sans})
+   else if(!(r===1&&c===6))lines.forEach((v,n)=>centered(v,bx[c]+w/2,t+(lines.length===1?16:10)+n*10,8,r?sans:heavy))
  }
  centered('Review completed',306,224,9);centered('Example data only',306,235,9)
  const illustrated=await wrap(formDoc,'synthetic-form.pdf')
@@ -110,7 +113,7 @@ try{
   await page.getByRole('button',{name:'Remove synthetic-invoice.pdf',exact:true}).click()
   await page.locator('#file').setInputFiles(illustrated);await page.locator('#word-editable').check()
   const formOut=await convert('synthetic-form.docx','illustrated')
-  assert.deepEqual(formOut.info.tables,[values.map(r=>r.map(c=>c.join('')))], 'two actual rows, all eight native cells, no wrapped text lost')
+  assert.deepEqual(formOut.info.tables.map(t=>t.map(r=>r.map(c=>c.trim()))),[values.map(r=>r.map(c=>c.join('')))], 'two actual rows, all eight native cells, no wrapped text lost')
   assert.equal(formOut.info.pictures,2)
   assert.equal(formOut.info.grids[0].filter(b=>b[1]==='single').length,6)
   assert.ok(formOut.info.widths[0].every((v,i)=>Math.abs(v/20-(bx[i+1]-bx[i]))<2),'source column widths')

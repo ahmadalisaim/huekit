@@ -17,4 +17,10 @@ assert.equal((await read(grid.slice(0,2),rows)).size,0)
 assert.equal((await read([rect(10,10,110,60)],rows)).size,0)
 assert.equal((await read(grid,[line(29,23,55,120),rows[1]])).size,0)
 assert.equal((await read(grid,[line(90,23,55),line(105,23,55)])).size,0)
+// A merged text item straddles the actual boundary between two equally spaced
+// repeated values. It must remain two cells even when PDF.js joined the runs.
+const merged=[line(29,23,55),{y:44,size:6,a:[{s:'X123 X123',x:32,end:65,y:44,size:6}]}]
+const split=(await read(grid,merged)).get(0).group[1].cs
+assert.deepEqual(split.map(c=>c.map(p=>p.s).join('').trim()),['X123','X123'])
+assert.equal((await read(grid,[line(29,23,55),{y:44,size:6,a:[{s:'Unbreakable',x:32,end:65,y:44,size:6}]}])).get(0).group[1].cs.flat().map(p=>p.s).join(''),'Unbreakable')
 console.log('Painted grid evidence, missing boundaries, decoration and outside prose passed.')

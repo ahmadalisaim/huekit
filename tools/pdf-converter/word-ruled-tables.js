@@ -69,10 +69,58 @@ function rowBands(rects){
   return lines
 }
 
+// PDF.js may join adjacent same-font values into a single text item. Recover
+// cell boundaries only at existing whitespace where the painted grid provides
+// evidence of a split. Estimate glyph advances proportionally to the item's
+// actual PDF width rather than treating its midpoint as a single cell.
+function divideRun(p,edges,measure){
+  const first=p.x,last=p.end
+  if(!edges.slice(1,-1).some(x=>x>first+1&&x<last-1)||!(/\S\s+\S/.test(p.s)))return [p]
+  const words=[...p.s.matchAll(/\S+/gu)]
+  if(words.length<2||words.length>512)return [p]
+  const width=measure(p.s,p)
+  if(!(width>0))return [p]
+  const pos=i=>first+(last-first)*measure(p.s.slice(0,i),p)/width
+  const splits=[]
+  let index=1
+  for(const x of edges.slice(1,-1)){
+    if(x<=first+1||x>=last-1)continue
+    for(;index<words.length;index++){
+      const left=words[index-1],right=words[index]
+      const a=pos(left.index+left[0].length),b=pos(right.index)
+      const tolerance=Math.min(3,Math.max(1,p.size*.22))
+      if(b<x-tolerance)continue
+      // The boundary must lie in the measured space, with a genuine
+      // token on either side. Never split inside a word or at a guessed
+      // punctuation mark, and don't split a trailing oversize word.
+      if(a<=x+tolerance&&b>=x-tolerance&&
+          pos(left.index)<x-2&&pos(right.index+right[0].length)>x+2){
+        splits.push(right.index);index++
+      }
+      break
+    }
+  }
+  if(!splits.length)return [p]
+  return [0,...splits].map((i,n)=>{
+    const j=splits[n]??p.s.length
+    return {...p,s:p.s.slice(i,j),x:pos(i),end:pos(j)}
+  })
+}
+function measureRuns(){
+  let ctx
+  try{ctx=globalThis.document?.createElement('canvas').getContext('2d')}catch{}
+  return (s,p)=>{
+    if(!ctx)return Array.from(s).length
+    const f=p.font||{}
+    ctx.font=(f.italic?'italic ':'')+(f.bold?'bold ':'')+(p.size||10)+'px '+JSON.stringify(f.family||'Arial')
+    return ctx.measureText(s).width
+  }
+}
+
 export async function illustratedTables(page,pdf,vp,sx,sy,rows){
   const tables=new Map()
   if(rows.length<2)return tables
-  const lines=rowBands(await rectangles(page,pdf,vp,sx,sy)),used=new Set()
+  const lines=rowBands(await rectangles(page,pdf,vp,sx,sy)),used=new Set(),measure=measureRuns()
   for(let i=0;i<lines.length;i++){
     if(used.has(i))continue
     const first=lines[i],rr=[first],indices=[i]
@@ -90,7 +138,7 @@ export async function illustratedTables(page,pdf,vp,sx,sy,rows){
       while(ri+1<rr.length&&y>=rr[ri].b)ri++
       // Never capture side-by-side prose: fall back if this band also contains
       // any text outside the grid. No text rows may be silently swallowed.
-      for(const p of line.a){
+      for(const p of line.a.flatMap(p=>divideRun(p,edges,measure))){
         const x=(p.x+p.end)*.5
         if(x<edges[0]||x>edges.at(-1)){ambiguous=true;break}
         let col=0;while(col+1<columns&&x>=edges[col+1])col++
