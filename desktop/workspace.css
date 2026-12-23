@@ -73,3 +73,6 @@ html.hk-frame.hk-collapsed{--rail:66px}
   ::-webkit-scrollbar-thumb{background:var(--hk-scroll-thumb);border:3px solid var(--hk-scroll-track);background-clip:padding-box;border-radius:20px;min-height:32px}
   ::-webkit-scrollbar-thumb:hover,::-webkit-scrollbar-thumb:active{background:var(--hk-scroll-hover);background-clip:padding-box}
 }
+
+/* Hue PDF's desktop pane has shell navigation already. Keep the tool, not its website header. */
+html.hk-embedded.hk-hue-editor body>header:has(#help),html.hk-embedded.hk-hue-editor .hub-return{display:none!important}

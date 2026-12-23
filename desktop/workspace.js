@@ -9,6 +9,7 @@ const slug=location.pathname.split('/')[2]
 const embedded=window.parent!==window&&new URLSearchParams(location.search).get('desktop-pane')==='1'
 if(embedded){
   document.documentElement.classList.add('hk-embedded')
+  if(slug==='hue-pdf')document.documentElement.classList.add('hk-hue-editor')
   // Only accept the bundled root as the owner. Never send document content.
   if(location.origin===parent.location.origin){
     document.addEventListener('keydown',e=>{if(e.ctrlKey&&!e.altKey&&e.key.toLowerCase()==='k'){e.preventDefault();parent.dispatchEvent(new Event('hk-switch-tools'))}})

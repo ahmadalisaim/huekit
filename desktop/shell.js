@@ -1,3 +1,4 @@
+import appConfig from '../src-tauri/tauri.conf.json'
 import {mountUpdater} from './updater.js'
 import {isTauri} from '@tauri-apps/api/core'
 import {getCurrentWindow} from '@tauri-apps/api/window'
@@ -15,7 +16,7 @@ const brand=el('a','hk-brand');brand.href='#/';brand.innerHTML='<img src="/hub-m
 function nav(label,id,url,selected){const a=el('a','hk-nav');a.href=url;a.title=label;a.setAttribute('aria-label',label);if(selected)a.setAttribute('aria-current','page');a.append(icon(id),el('span','',label));return a}
 rail.append(nav('Workbench','home','#/',home))
 for(const [title,ids] of groups){rail.append(el('div','hk-section',title));for(const id of ids){const t=tools.find(t=>slug(t)===id);rail.append(nav(t.title,id,dest(t),current===t))}}
-const local=el('div','hk-local');local.innerHTML='<i></i><span>Local workspace<small>Windows edition</small></span>';rail.append(local)
+const local=el('div','hk-local');local.innerHTML='<i></i><span>Local workspace<small>Windows edition</small></span>';const edition='Windows edition · v'+appConfig.version;local.querySelector('small').textContent=edition;local.title=edition;local.setAttribute('aria-label','Local workspace, '+edition);local.tabIndex=0;rail.append(local)
 const bar=el('div','hk-top');bar.setAttribute('role','toolbar');bar.setAttribute('aria-label','Workspace controls')
 const name=el('div','hk-location');name.append(el('span','','Workspace'),el('b','','/'),el('strong','',current?.title||'Overview'))
 const compactScreen=matchMedia('(max-width:1050px)'),key='huekit.desktop.railCompact'
