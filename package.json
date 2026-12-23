@@ -6,7 +6,7 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "node tests/shared.mjs && node tests/text-only.mjs",
+    "test": "node tests/shared.mjs && node tests/text-only.mjs && node tests/scanner-edges.mjs",
     "test:browser": "node tests/browser.mjs"
   },
   "dependencies": {
