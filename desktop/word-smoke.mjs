@@ -1,0 +1,58 @@
+import assert from 'node:assert/strict';import {PDFDocument,StandardFonts,rgb,degrees} from 'pdf-lib';import {unzipSync,strFromU8} from 'fflate';
+export async function nativeWord(page,png,exported,batch=false){
+const doc=await PDFDocument.create()
+const bold=await doc.embedFont(StandardFonts.HelveticaBold),regular=await doc.embedFont(StandardFonts.Helvetica),italic=await doc.embedFont(StandardFonts.HelveticaOblique)
+const a=doc.addPage([612,792])
+a.drawText('Quarterly summary',{x:48,y:722,font:bold,size:26,color:rgb(.1,.2,.6)})
+a.drawText('A synthetic invoice, not customer data.',{x:48,y:681,font:italic,size:12})
+a.drawText('The product quantities below are editable.',{x:48,y:659,font:regular,size:12})
+const cols=[48,225,370]
+for(const [i,row] of [['Product ID','Item','Qty'],['0007','Pencil','21'],['0019','Paper','3'],['0021','Folder','13']].entries()){
+  row.forEach((v,k)=>a.drawText(v,{x:cols[k],y:615-i*24,font:i?regular:bold,size:11}))
+}
+for(const x of [44,221,366,455])a.drawLine({start:{x,y:635},end:{x,y:539},thickness:.5})
+for(const y of [635,611,587,563,539])a.drawLine({start:{x:44,y},end:{x:455,y},thickness:.5})
+const b=doc.addPage([420,595]);b.setRotation(degrees(90))
+b.drawText('Second page',{x:150,y:50,font:bold,size:18,rotate:degrees(90)})
+const rasterDoc=await PDFDocument.create(), art=rasterDoc.addPage([240,320])
+const wrap=async(d,n)=>({name:n,mimeType:'application/pdf',buffer:Buffer.from(await d.save())})
+const invoice=await wrap(doc,'synthetic-invoice.pdf')
+art.drawImage(await rasterDoc.embedPng(Buffer.from(png,'base64')),{x:0,y:0,width:240,height:320});const scan=await wrap(rasterDoc,'synthetic-scan.pdf');
+  await page.locator('#file').setInputFiles(invoice)
+  await page.locator('[name=fmt][value=docx]').check()
+  const mode=page.locator('#word-mode')
+  if(batch){await mode.selectOption('appearance');await page.locator('#file').setInputFiles(scan);await page.locator('#run').click();await page.locator('#all:visible').waitFor();const archive=unzipSync(await exported(()=>page.locator('#all').click(),'.zip'));assert.equal(Object.keys(archive).filter(n=>n.endsWith('.docx')).length,2);for(const n of Object.keys(archive))assert(unzipSync(archive[n])['word/document.xml']);console.log('PASS real two-DOCX batch archive');return;}
+  assert.equal(await mode.inputValue(),'editable')
+  async function convert(expected,asset){
+   await page.locator('#run').click();await page.locator('#download:visible').waitFor();const bytes=await exported(()=>page.locator('#download').click(),'.docx');
+   const files=unzipSync(bytes),xml=strFromU8(files['word/document.xml'])
+   // Independent, namespace-aware checks of the exported OOXML, not serializer helpers.
+   const info=await page.evaluate(x=>{
+    const d=new DOMParser().parseFromString(x,'application/xml')
+    const all=(n,t)=>Array.from(n.getElementsByTagNameNS('*',t)),w=(e,a)=>e.getAttributeNS('http://schemas.openxmlformats.org/wordprocessingml/2006/main',a)
+    return {error:d.querySelector('parsererror')?.textContent,
+     text:all(d,'t').map(n=>n.textContent).join(' '),
+     sizes:all(d,'pgSz').map(n=>[Number(w(n,'w')),Number(w(n,'h'))]),
+     runs:all(d,'r').map(r=>({text:all(r,'t').map(n=>n.textContent).join(''),bold:!!all(r,'b').length,italic:!!all(r,'i').length,sz:Number(all(r,'sz').map(n=>w(n,'val'))[0]||0)})),
+     tables:all(d,'tbl').map(t=>all(t,'tr').map(r=>all(r,'tc').map(c=>all(c,'t').map(n=>n.textContent).join('')))),
+     pictures:all(d,'blip').length}
+   },xml)
+   assert.ok(!info.error);return {files,info}
+  }
+  let {info}=await convert('synthetic-invoice.docx','editable')
+  assert.deepEqual(info.sizes,[[12240,15840],[11900,8400]])
+  assert.equal(info.text.split('Quarterly summary').length-1,1);assert.equal(info.text.split('Second page').length-1,1);assert.match(info.text,/Second page/)
+  assert.ok(info.runs.some(r=>r.bold&&r.sz>=48&&r.text.includes('Quarterly')),'heading must be large and bold')
+  assert.ok(info.runs.some(r=>r.italic&&r.text.includes('synthetic')),'italic body style')
+  assert.ok(info.tables.some(t=>t.some(row=>row.join('|')==='0007|Pencil|21')&&t.some(row=>row.join('|')==='0021|Folder|13')),'real editable table cells')
+  await mode.selectOption('appearance');assert.equal(await page.locator('#result').isVisible(),false)
+  const visual=await convert('synthetic-invoice.docx','appearance')
+  assert.deepEqual(visual.info.sizes,info.sizes);assert.equal(visual.info.pictures,2);assert.equal(visual.info.text.trim(),'')
+  const media=Object.entries(visual.files).filter(([k])=>k.startsWith('word/media/'));assert.equal(media.length,2)
+  for(const [i,[,v]] of media.entries()){
+   const [w,h]=await page.evaluate(async data=>{const img=await createImageBitmap(new Blob([Uint8Array.from(data)]));const s=[img.width,img.height];img.close();return s},Array.from(v));assert.equal(w>h,i===1)
+  }
+  await page.getByRole('button',{name:'Remove synthetic-invoice.pdf',exact:true}).click()
+  await page.locator('#file').setInputFiles(scan)
+  const scanOut=await convert('synthetic-scan.docx','scan');assert.equal(scanOut.info.pictures,1);assert.equal(scanOut.info.text.trim(),'')
+console.log('PASS native editable Word styles, table, rotated sections, scanned-page appearance without duplicate text and two-file ZIP.');}

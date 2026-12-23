@@ -10,7 +10,7 @@ import { PDFDocument,rgb } from 'pdf-lib';
 if (process.platform !== 'win32' || !process.argv[2]) throw Error('Provide the built Windows application executable.');
 const exe = await fs.realpath(process.argv[2]);
 assert(/\.exe$/i.test(exe) && !/setup|install/i.test(path.basename(exe)), 'Use application EXE, not installer');
-const cases=['document-scanner','pdf-editor','merge-pdf-images','pdf-converter','reduce-pdf-size','hue-pdf','gallery','scroll'];const which=process.argv[3];if(!which){for(const id of cases){const r=spawnSync(process.execPath,[process.argv[1],exe,id],{stdio:'inherit'});if(r.status!==0)process.exit(r.status||1);}process.exit(0);}assert(cases.includes(which));
+const cases=['document-scanner','pdf-editor','merge-pdf-images','pdf-converter','reduce-pdf-size','hue-pdf','gallery','scroll','word','word-batch'];const which=process.argv[3];if(!which){for(const id of cases){const r=spawnSync(process.execPath,[process.argv[1],exe,id],{stdio:'inherit'});if(r.status!==0)process.exit(r.status||1);}process.exit(0);}assert(cases.includes(which));
 const temp = await fs.mkdtemp(path.join(await fs.realpath(os.tmpdir()),'huekit-smoke-'));
 const profile = path.join(temp,'webview');
 const started=performance.now(); const child = spawn(exe, [], {windowsHide:true,env:{...process.env, WEBVIEW2_USER_DATA_FOLDER:profile,WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS:'--remote-debugging-address=127.0.0.1 --remote-debugging-port=0'},stdio:'ignore'});
@@ -62,6 +62,7 @@ try {
  console.log('PASS scanner local OCR output contains selectable fixture text');}
  const testPdf=await PDFDocument.create();testPdf.addPage([600,800]).drawText('Synthetic word 2764',{x:45,y:700,size:26});
  testPdf.getPage(0).drawRectangle({x:10,y:15,width:120,height:60,color:rgb(0,0,0)});const file={name:'sample.pdf',mimeType:'application/pdf',buffer:Buffer.from(await testPdf.save())};
+ if(which==='word'||which==='word-batch'){await open('pdf-converter','#file:enabled');const {nativeWord}=await import('./word-smoke.mjs');await nativeWord(pane,png,exported,which==='word-batch');}
  async function open(id,sel){console.log("testing:",id);await choose(id);await pane.locator(sel).waitFor({state:'attached'});}
 if(which==='scroll'){await open('pdf-editor','#file:enabled');
  const fixture=await PDFDocument.create();for(let i=0;i<24;i++){const pg=fixture.addPage(i%2?[510,735]:[600,800]);pg.drawText('Section '+i,{x:40,y:380});}
