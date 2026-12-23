@@ -27,9 +27,9 @@ try {
  const isApp=url=>/^https?:\/\/tauri\.localhost(?:\/|$)/i.test(url);
  const page=await until(()=>browser.contexts().flatMap(c=>c.pages()).find(p=>isApp(p.url())), 'Packaged local Tauri page did not load.');
  page.on('pageerror',e=>console.error('Page error:',e.message));page.on('console',m=>{if(m.type()==='error')console.warn('Console:',m.text())});const ctx=page.context(), home=page.url(), origin=new URL(home).origin;
- const observed=[],blocked=[];
- ctx.on('request',req=>{if(/^https?:/.test(req.url()))observed.push(new URL(req.url()).origin);});
- await ctx.route('**/*',r=>{const u=new URL(r.request().url());if(/^https?:$/.test(u.protocol)&&u.origin!==origin){blocked.push(u.origin);return r.abort();}return r.continue();});
+ const observed=[],blocked=[];const nativeTheme=url=>{const u=new URL(url);return /^https?:$/.test(u.protocol)&&u.hostname==='ipc.localhost'&&decodeURIComponent(u.pathname)==='/plugin:window|set_theme';};
+ ctx.on('request',req=>{if(/^https?:/.test(req.url())&&!nativeTheme(req.url()))observed.push(new URL(req.url()).origin);});
+ await ctx.route('**/*',r=>{const u=new URL(r.request().url());if(/^https?:$/.test(u.protocol)&&u.origin!==origin&&!nativeTheme(u.href)){blocked.push(u.origin);return r.abort();}return r.continue();});
  await page.locator('.hk-launcher').waitFor({state:'attached'});
  const stamp=await page.evaluate(()=>{window.__huekitTestRail=document.querySelector('.hk-rail');return window.__huekitTestStamp=crypto.randomUUID();});
  const verifyShell=async()=>assert(await page.evaluate(token=>window.__huekitTestStamp===token&&window.__huekitTestRail===document.querySelector('.hk-rail'),stamp),'Main document or workspace sidebar was replaced');
@@ -42,7 +42,7 @@ try {
  await page.keyboard.press('Control+k');const dialog=page.getByRole('dialog',{name:'Switch tools'});await dialog.getByRole('searchbox').fill('scanner');await dialog.getByRole('link',{name:'Document Scanner'}).click();pane=await usePane('document-scanner');await pane.locator('#pick:enabled').waitFor();
  await pane.locator('#pick').focus();await page.keyboard.press('Control+k');await dialog.waitFor();await page.keyboard.press('Escape');
  const tools=['hue-pdf','pdf-editor','document-scanner','reduce-pdf-size','merge-pdf-images','pdf-converter'];
- for(const tool of tools){const tick=performance.now();await choose(tool);await pane.locator('input[type=file]').first().waitFor({state:'attached'});assert.equal(await page.locator('.hk-theme').getAttribute('aria-pressed'),dark);console.log('PASS local persistent tool:',tool,Math.round(performance.now()-tick)+'ms');}
+ for(const tool of tools){const tick=performance.now();await choose(tool);await pane.locator('input[type=file]').first().waitFor({state:'attached'});assert.equal(await page.locator('.hk-theme').getAttribute('aria-pressed'),dark);const selector=tool==='hue-pdf'?'body':'html';const marker=await pane.evaluate(()=>window.__huekitThemeMarker=crypto.randomUUID());for(const want of [true,false,true]){const toggle=page.locator('.hk-theme');if((await toggle.getAttribute('aria-pressed'))!==String(want))await toggle.click();await pane.waitForFunction(([sel,value])=>document.querySelector(sel)?.classList.contains('dark')===value,[selector,want],{timeout:6000});assert.equal(await pane.evaluate(()=>window.__huekitThemeMarker),marker,'Theme recreated the child document');await verifyShell();}console.log('PASS local persistent tool + in-pane dark/light:',tool,Math.round(performance.now()-tick)+'ms');}
  await choose('document-scanner');await pane.waitForFunction(()=>document.querySelector('#pick')?.disabled===false);
  const png=await pane.evaluate(()=>{const c=document.createElement('canvas');c.width=640;c.height=480;const g=c.getContext('2d');g.fillStyle='white';g.fillRect(0,0,c.width,c.height);g.fillStyle='black';g.font='32px sans-serif';g.fillText('Synthetic HueKit fixture',40,100);return c.toDataURL('image/png').split(',')[1];});
  const cdp=await ctx.newCDPSession(page);const dest=path.join(temp,'downloads');await fs.mkdir(dest);if(which==='document-scanner'){await pane.locator('#files').setInputFiles({name:'synthetic.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')});

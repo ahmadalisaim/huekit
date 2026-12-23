@@ -60,3 +60,6 @@ html.hk-frame.hk-collapsed{--rail:66px}
 .hk-frame [hidden]{display:none!important}.hk-pane-host{position:relative;height:calc(100dvh - var(--chrome));width:100%;background:#f6f5f9}.hk-pane-host iframe{display:block;width:100%;height:100%;border:0;background:#f6f5f9}.hk-pane-status{position:absolute;inset:20px auto auto 24px;color:var(--hk-muted);font:13px 'Segoe UI',sans-serif}.hk-embedded body>header,.hk-embedded .hub-return{display:none!important}
 .hk-embedded body>header:has(#file-tools:not([hidden])),.hk-embedded body>header:has(#help){display:flex!important;align-items:center;justify-content:flex-end;min-height:36px;margin:0;padding:4px 16px}.hk-embedded body>header:has(#file-tools) :is(a,span),.hk-embedded body>header:has(#help) strong,.hk-embedded body>header:has(#help) #theme{display:none}.hk-embedded body>header:has(#help) nav{margin:0;padding:0;min-height:0}
 .hk-embedded body>main{width:100%;max-width:1550px;box-sizing:border-box;margin-inline:auto;padding-inline:clamp(14px,2vw,28px)}
+
+/* Match the native workspace while the next local tool initializes. */
+.hk-frame.hk-night .hk-pane-host,.hk-frame.hk-night .hk-pane-host iframe{background:var(--hk-bg)}
