@@ -31,3 +31,15 @@ body:has(#live[open]){overflow:hidden}
 .workspace .review-actions{align-items:stretch}.workspace .review-actions button{height:60px;box-sizing:border-box;font-family:inherit;font-weight:600}.review-actions button svg{flex:0 0 20px}.review-actions button span{white-space:normal;line-height:1.08}.review-actions button::before{display:none!important}
 .workspace .review-actions{grid-template-columns:repeat(6,minmax(0,1fr));gap:3px}.review-actions button[aria-pressed=true]{color:#4d2e89;background:#e8ddfb;border-color:#785bb2}
 @media(max-width:350px){.workspace .review-actions button{font-size:.64rem;letter-spacing:-.015em}}
+
+/* Use one desktop column for the page rail, preview, export card and action dock. */
+@media (min-width:701px) {
+  .workspace:not([hidden]) { align-items:stretch; }
+  .workspace .review-rail, .workspace .review-sheet, .workspace .pages, .workspace .review-dock {
+    width:100%; min-width:0; max-width:none; box-sizing:border-box;
+  }
+  .workspace .review-rail { column-gap:8px; row-gap:6px; }
+  .workspace .review-rail > button { min-height:40px; margin:0; padding:7px 14px; }
+  .workspace .pages > hr { display:none; }
+  .workspace .filter-tray:not([hidden]) { align-self:center; }
+}
