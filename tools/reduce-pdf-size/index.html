@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#f6f7fb"><meta name="description" content="Make a smaller copy of your PDF in your browser without uploading it."><title>Reduce PDF Size | HueKit</title><link rel="icon" href="../../hub-mark.svg">  <script type="module" crossorigin src="../../assets/reducePdfSize-BITv2grB.js"></script>
+  <link rel="modulepreload" crossorigin href="../../assets/modulepreload-polyfill-BonPLR5H.js">
+  <link rel="stylesheet" crossorigin href="../../assets/reducePdfSize-DCwXVRz0.css">
+</head>
+<body><header><nav aria-label="Breadcrumb"><a href="../../"><img src="../../hub-mark.svg" width="32" height="32" alt="">HueKit</a><span aria-hidden="true">/</span><strong>Reduce PDF Size</strong></nav></header>
+<main><p class="kicker">HUEKIT / DOCUMENT TOOLS</p><h1>Reduce PDF Size</h1><p class="lead">Make a lighter copy to email or share. Your PDF stays on this device.</p>
+<section class="box" aria-label="Choose a PDF and size"><div class="select"><div><h2>Choose your PDF</h2><p id="file-info">Up to 60 MB. The original is never changed.</p></div><label class="picker" id="pick">Choose PDF<input id="file" type="file" accept=".pdf,application/pdf" disabled></label></div>
+<fieldset id="settings" disabled><legend>How small should it be?</legend>
+<label class="choice"><input type="radio" name="level" value="gentle"><span><strong>Keep image quality</strong><small>Repack the file without changing picture quality.</small></span></label>
+<label class="choice"><input type="radio" name="level" value="balanced" checked><span><strong>Balanced</strong><small>Reduce photo size while keeping everyday documents readable.</small></span></label>
+<label class="choice"><input type="radio" name="level" value="small"><span><strong>Smallest file</strong><small>Shrink photos more. Zoom in to check fine print before sharing.</small></span></label>
+</fieldset><div class="actions"><button id="run" class="primary" disabled>Reduce file size</button><button id="cancel" hidden>Cancel</button></div><p id="status" role="status" aria-live="polite">Ready to choose a file.</p></section>
+<section class="box result" id="result" aria-labelledby="outcome" hidden><span class="kicker">YOUR RESULT</span><h2 id="outcome"></h2><p id="numbers"></p><p id="detail"></p><a id="download" class="primary" hidden>Download smaller PDF</a></section>
+<p class="footnote">Text stays selectable, and pages are never turned into screenshots. Some PDFs are already small. Locked and digitally signed files are left untouched.</p></main></body></html>
