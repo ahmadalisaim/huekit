@@ -55,7 +55,7 @@ try{for(const width of [1280,390,320]){
    assert.ok(!info.error,k+': '+info.error)
    for(const target of info.links){const prefix=path.posix.dirname(k).replace(/_rels$/,'');assert.ok(files[path.posix.normalize(path.posix.join(prefix,target)).replace(/^\//,'')],k+': '+target)}
   }
-  if(ext==='docx'){const xml=strFromU8(files['word/document.xml']);assert.match(xml,/0007 21/);assert.match(xml,/Final page Done/);assert.match(xml,/w:type="page"/)}
+  if(ext==='docx'){const xml=strFromU8(files['word/document.xml']);for(const fragment of ["0007","21","Final page","Done","<w:tbl>"])assert.ok(xml.includes(fragment),fragment);assert.equal((xml.match(/<w:sectPr>/g)||[]).length,2)}
   if(ext==='xlsx'){const cells=strFromU8(files['xl/worksheets/sheet1.xml']);assert.match(cells,/<c r="A2" t="inlineStr"><is><t xml:space="preserve">0007/);assert.match(cells,/<c r="B2" t="inlineStr"><is><t xml:space="preserve">21/);assert.match(cells,/B4[^<]*><is><t[^>]*>277/);assert.match(cells,/A3[^<]*><is><t[^>]*>=1\+2/);assert.ok(!cells.includes('<f>'));assert.match(strFromU8(files['xl/worksheets/sheet2.xml']),/Final page/)}
   if(ext==='pptx'){const slides=Object.keys(files).filter(k=>/^ppt\/slides\/slide\d+\.xml$/.test(k));assert.equal(slides.length,2);for(const k of slides)assert.match(strFromU8(files[k]),/<p:pic>/);assert.equal(Object.keys(files).filter(k=>/^ppt\/media\/.*\.(jpe?g)$/i.test(k)).length,2)}
  }

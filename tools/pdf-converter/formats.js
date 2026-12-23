@@ -7,11 +7,6 @@ function esc(value){return String(value).replace(/[^\u0009\u000A\u000D\u0020-\uD
 const types=parts=>xml('<Types xmlns="'+ns+'/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>'+parts.map(([path,mime])=>'<Override PartName="/'+path+'" ContentType="application/vnd.openxmlformats-officedocument.'+mime+'+xml"/>').join('')+'</Types>')
 const rels=links=>xml('<Relationships xmlns="'+ns+'/package/2006/relationships">'+links.map(([kind,path],i)=>'<Relationship Id="rId'+(i+1)+'" Type="'+rel+'/'+kind+'" Target="'+path+'"/>').join('')+'</Relationships>')
 const archive=parts=>zipSync(parts,{level:3})
-export const word=pages=>archive({
-  '[Content_Types].xml':types([['word/document.xml','wordprocessingml.document.main']]),
-  '_rels/.rels':rels([['officeDocument','word/document.xml']]),
-  'word/document.xml':xml('<w:document xmlns:w="'+ns+'/wordprocessingml/2006/main"><w:body>'+pages.map((lines,i)=>(i?'<w:p><w:r><w:br w:type="page"/></w:r></w:p>':'')+lines.map(cells=>'<w:p><w:r><w:t xml:space="preserve">'+esc(cells.map(c=>c.s).join(' '))+'</w:t></w:r></w:p>').join('')).join('')+'<w:sectPr/></w:body></w:document>')
-})
 function col(n){let out='';for(n++;n;n=Math.floor((n-1)/26))out=String.fromCharCode(65+(n-1)%26)+out;return out}
 export function excel(pages){
   const files={},parts=[['xl/workbook.xml','spreadsheetml.sheet.main']], links=[]

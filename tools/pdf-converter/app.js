@@ -30,7 +30,8 @@ function refresh(){
   renderQueue();$('files').hidden=!queue.length
   $('picker-name').textContent=queue.length?'Add PDFs':'Choose PDFs'
   $('file-info').textContent=queue.length?queue.length+' PDF'+(queue.length===1?'':'s')+' selected. Choose a format below.':'Choose one PDF or a batch. Files stay on this device.'
-  $('hint').textContent=formats[fmt()][1]
+  const isWord=fmt()==='docx';$('word-settings').hidden=!isWord;$('word-mode').disabled=busy||!isWord
+  $('hint').textContent=isWord&&$('word-mode').value==='appearance'?'Places a picture of each PDF page into Word, including graphics and scans. The text is not editable.':formats[fmt()][1]
   $('run').textContent=busy?'Converting\u2026':queue.length>1?'Convert '+queue.length+' PDFs':'Convert PDF'
   $('run').setAttribute('aria-busy',String(busy));$('run').disabled=!queue.length||busy
   $('file').disabled=busy;$('formats').disabled=busy;$('cancel').hidden=!busy
@@ -47,7 +48,7 @@ $('file').onchange=()=>{
   refresh();$('status').classList.remove('sr-only')
   say(skipped.length?'Not added: '+skipped.slice(0,3).join('; ')+(skipped.length>3?' and '+(skipped.length-3)+' more.':'.'): 'Ready to convert.')
 }
-$('formats').onchange=()=>{clearResults();refresh();say(queue.length?'Ready to convert.':'Choose a PDF to start.')}
+$('word-mode').onchange=$('formats').onchange=()=>{clearResults();refresh();say(queue.length?'Ready to convert.':'Choose a PDF to start.')}
 $('cancel').onclick=()=>{if(job){job.cancelled=true;job.task?.destroy().catch(()=>{});say('Stopping conversion…')}}
 function safeStem(filename){return (filename.replace(/\.pdf$/i,'').normalize('NFC').replace(/[<>:"/\\|?*\x00-\x1f]/g,'-').trim().replace(/^[. ]+|[. ]+$/g,'')||'document').slice(0,90)}
 function uniqueStem(name,used){let base=name,k=1;while(used.has(base.toLowerCase()))base=name+' ('+(++k)+')';used.add(base.toLowerCase());return base}
@@ -78,7 +79,7 @@ async function prepareArchive(j){
 }
 $('run').onclick=async()=>{
   if(!queue.length||busy)return
-  clearResults();busy=true;refresh();const j=job={cancelled:false,task:null,pages:0},format=fmt(),used=new Set()
+  clearResults();busy=true;refresh();const j=job={cancelled:false,task:null,pages:0,wordMode:$('word-mode').value},format=fmt(),used=new Set()
   let failed=0,sum=0,firstError='',zipNote=''
   try{
     for(let i=0;i<queue.length;i++){

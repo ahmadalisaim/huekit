@@ -1,0 +1,140 @@
+// Convert PDF text geometry into editable, flowing Word paragraphs and simple tables.
+// Deliberately do not infer missing letters or emulate arbitrary graphics with text.
+const escapeXml=s=>String(s??'').replace(/[^\u0009\u000a\u000d\u0020-\ud7ff\ue000-\ufffd\u{10000}-\u{10ffff}]/gu,'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')
+const clamp=(v,l,h)=>Math.max(l,Math.min(v,h))
+const tw=v=>Math.round(v*20)
+const norm=s=>s.normalize('NFKC').replace(/\s+/g,'')
+function color(args){
+  if(typeof args?.[0]==='string'&&/^#[a-f\d]{6}$/i.test(args[0]))return args[0].slice(1)
+  if(args?.length===3&&Array.from(args).every(x=>Number.isFinite(x)&&x>=0&&x<=1))return Array.from(args,x=>Math.round(x*255).toString(16).padStart(2,'0')).join('')
+  return null
+}
+// Operator provenance is used only when its text stream matches the extracted text.
+// Never assign colors purely by guessing from output item indices.
+async function paints(page,items,pdf){
+  const result=new Map()
+  try{
+    const ops=await page.getOperatorList(),O=pdf.OPS
+    if(ops.fnArray.length>200000)return result
+    let fill='000000',font='',stack=[],parts=[],at=0
+    for(let i=0;i<ops.fnArray.length;i++){
+      const op=ops.fnArray[i],a=ops.argsArray[i]
+      if(op===O.save)stack.push([fill,font])
+      else if(op===O.restore&&stack.length)[fill,font]=stack.pop()
+      else if(op===O.setFont)font=a[0]
+      else if(op===O.setFillRGBColor||op===O.setFillGray)fill=color(a)
+      else if(op===O.setFillColorN||op===O.setFillColor||op===O.setFillCMYKColor||op===O.setFillTransparent)fill=null
+      else if(op===O.showText){
+        const s=norm((a?.[0]??[]).map(g=>g?.unicode??'').join(''))
+        if(s){parts.push({s,start:at,end:at+s.length,fill,font});at+=s.length;if(at>2000000)return result}
+      }
+    }
+    const ids=[...new Set(parts.map(p=>p.font).filter(Boolean))]
+    if(ids.length<=256 && page.commonObjs && ids.some(id=>!page.commonObjs.has(id))){
+      let timer
+      try{await Promise.race([Promise.all(ids.filter(id=>!page.commonObjs.has(id)).map(id=>new Promise(resolve=>page.commonObjs.get(id,resolve,resolve)))),new Promise(resolve=>{timer=setTimeout(resolve,300)})])}finally{clearTimeout(timer)}
+    }
+    const a=parts.map(p=>p.s).join(''),b=items.map(i=>norm(i.str)).join('')
+    if(a!==b)return result
+    let p=0,k=0
+    for(const i of items){
+      const len=norm(i.str).length;if(!len)continue
+      while(p<parts.length&&parts[p].end<=k)p++
+      let q=p
+      while(q+1<parts.length&&parts[q].end<k+len)q++
+      if(p<parts.length&&parts.slice(p,q+1).every(x=>x.fill===parts[p].fill&&x.font===parts[p].font))result.set(i,parts[p])
+      k+=len
+    }
+  }catch{/* Text layout can still be exported if paints are unavailable. */}
+  return result
+}
+function fontInfo(page,id,fallback){
+  let f;try{if(page.commonObjs?.has(id))f=page.commonObjs.get(id)}catch{}
+  const n=String(f?.name||fallback||'').replace(/^[A-Z]{6}\+/,'')
+  const bold=!!f?.bold||/bold|black|demi|heavy/i.test(n),italic=!!f?.italic||/italic|oblique/i.test(n)
+  let family=n.replace(/[-, ]?(bolditalic|boldoblique|semibold|regular|roman|bold|italic|oblique|medium|book|PSMT|MT)+$/ig,'').trim()
+  if(/helvetica|^sans-serif$|arial/i.test(n))family='Arial'
+  else if(/times|^serif$/i.test(n))family='Times New Roman'
+  else if(/courier|monospace/i.test(n))family='Courier New'
+  return {family:family?.slice(0,100)||'Arial',bold,italic}
+}
+function run(part){
+  const f=part.font
+  return '<w:r><w:rPr><w:rFonts w:ascii="'+escapeXml(f.family)+'" w:hAnsi="'+escapeXml(f.family)+'"/>'+(f.bold?'<w:b/>':'')+(f.italic?'<w:i/>':'')+(part.fill?'<w:color w:val="'+part.fill+'"/>':'')+'<w:sz w:val="'+Math.round(clamp(part.size,1,400)*2)+'"/></w:rPr><w:t xml:space="preserve">'+escapeXml(part.s)+'</w:t></w:r>'
+}
+function runs(parts){
+  let xml='',prev
+  for(const p of parts){
+    const space=prev&&p.x-prev.end>Math.max(1,p.size*.13)&&!/\s$/.test(prev.s)&&!/^\s/.test(p.s)
+    xml+=run(space?{...p,s:' '+p.s}:p);prev=p
+  }
+  return xml
+}
+function cells(row){
+  const cs=[]
+  for(const p of row.a){
+    const c=cs.at(-1)
+    if(c&&p.x-c.at(-1).end<Math.max(12,row.size*1.35))c.push(p);else cs.push([p])
+  }
+  return cs
+}
+function table(group,right){
+  const starts=group[0].cs.map(c=>c[0].x),widths=starts.map((x,i)=>tw(Math.max(8,(starts[i+1]??right)-x)))
+  const border=['top','left','bottom','right','insideH','insideV'].map(k=>'<w:'+k+' w:val="single" w:sz="4" w:color="BFBFBF"/>').join('')
+  return '<w:tbl><w:tblPr><w:tblW w:type="dxa" w:w="'+widths.reduce((a,b)=>a+b,0)+'"/><w:tblBorders>'+border+'</w:tblBorders><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid>'+widths.map(w=>'<w:gridCol w:w="'+w+'"/>').join('')+'</w:tblGrid>'+group.map(r=>'<w:tr>'+r.cs.map((c,i)=>'<w:tc><w:tcPr><w:tcW w:type="dxa" w:w="'+widths[i]+'"/></w:tcPr><w:p><w:pPr><w:spacing w:after="0"/></w:pPr>'+runs(c)+'</w:p></w:tc>').join('')+'</w:tr>').join('')+'</w:tbl>'
+}
+export async function editablePage(page,content,pdf){
+  const vp=page.getViewport({scale:1}),w=vp.width,h=vp.height
+  const items=content.items.filter(i=>typeof i.str==='string'&&i.str.trim()&&i.transform?.every(Number.isFinite))
+  const paint=await paints(page,items,pdf),fs=new Map()
+  // A scanned/rotated PDF can have a sideways baseline in the displayed page.
+  // Read its dominant text direction upright, then reflow it on the displayed sheet.
+  const votes=[0,0,0,0]
+  for(const v of items){const m=pdf.Util.transform(vp.transform,v.transform);votes[(Math.round(Math.atan2(m[1],m[0])/(Math.PI/2))+4)%4]+=v.str.length}
+  const angle=votes.indexOf(Math.max(...votes))*90
+  const logical=angle?page.getViewport({scale:1,rotation:((vp.rotation||0)-angle+360)%360}):vp
+  const sx=w/logical.width,sy=h/logical.height
+  const pts=items.map(v=>{
+    const mat=pdf.Util.transform(logical.transform,v.transform)
+    const size=Math.hypot(mat[2],mat[3])||Math.abs(v.height)||10
+    const px=mat[4]*sx,py=mat[5]*sy,width=Math.abs(v.width||0)*(vp.scale||1)*sx
+    const id=paint.get(v)?.font||v.fontName
+    if(!fs.has(id))fs.set(id,fontInfo(page,id,content.styles?.[v.fontName]?.fontFamily))
+    return {s:v.str,x:px,y:py,end:px+width,size,font:fs.get(id),fill:paint.get(v)?.fill}
+  }).sort((a,b)=>a.y-b.y||a.x-b.x)
+  const rows=[]
+  for(const p of pts){let r=rows.at(-1);if(!r||Math.abs(r.y-p.y)>clamp(Math.min(p.size,r.size)*.32,1,5)){r={a:[],y:p.y,size:p.size};rows.push(r)}r.a.push(p);r.size=Math.max(r.size,p.size)}
+  let xmin=w,xmax=0
+  for(const r of rows){r.a.sort((a,b)=>a.x-b.x);r.x=r.a[0].x;r.end=r.a.reduce((n,p)=>Math.max(n,p.end),0);xmin=Math.min(xmin,r.x);xmax=Math.max(xmax,r.end);r.cs=cells(r)}
+  const left=clamp(xmin,0,w*.18),right=clamp(w-xmax,0,Math.min(left,w*.18))
+  const top=clamp(rows.length?rows[0].y-rows[0].size:36,0,h*.25),bottom=Math.min(top,Math.max(0,h-(rows.at(-1)?.y??h)-3),h*.12)
+  const margin={left,right,top,bottom}
+  let body='',prevY=top
+  const match=(a,b)=>a.cs.length===b.cs.length&&a.cs.every((c,k)=>Math.abs(c[0].x-b.cs[k][0].x)<Math.max(6,b.size*.6))
+  for(let i=0;i<rows.length;){
+    const r=rows[i];let j=i+1
+    if(r.cs.length>=2&&r.cs.length<=12){
+      while(j<rows.length&&match(r,rows[j])&&rows[j].y-rows[j-1].y<=Math.max(30,r.size*2.7))j++
+      // Repeated coordinates alone also occur in newspaper columns. Require compact
+      // cells and a numeric column or three aligned columns on at least 3 rows.
+      const candidate=rows.slice(i,j)
+      if(candidate.length>=3&&candidate.every(x=>x.cs.every(c=>c.reduce((s,p)=>s+p.s.length,0)<=70))&&
+        (r.cs.length>=3||candidate.slice(1).some(x=>x.cs.some(c=>/\d/.test(c.map(p=>p.s).join('')))))){
+        body+=table(candidate,w-right);prevY=rows[j-1].y;i=j;continue
+      }
+    }
+    const center=Math.abs((r.x+r.end)/2-w/2)<Math.max(4,w*.012)&&r.end-r.x<w*.75
+    const align=center?'center':r.x>w*.55&&Math.abs(r.end-(w-right))<8?'right':'left'
+    const indent=align==='left'?Math.max(0,r.x-left):0
+    const gap=clamp(r.y-prevY-r.size,0,h*.3)
+    let inside=runs(r.a),last=r
+    j=i+1
+    // Merge consecutive compatible prose lines. Preserve each line's intentional break.
+    while(j<rows.length&&align==='left'&&r.cs.length===1&&rows[j].cs.length===1&&Math.abs(rows[j].size-r.size)<.4&&Math.abs(rows[j].x-r.x)<3&&rows[j].y-last.y<r.size*1.5&&rows[j].a[0].font.bold===r.a[0].font.bold){
+      last=rows[j++];inside+='<w:r><w:br/></w:r>'+runs(last.a)
+    }
+    body+='<w:p><w:pPr><w:spacing w:before="'+tw(gap)+'" w:after="0" w:line="240" w:lineRule="auto"/><w:ind w:left="'+tw(indent)+'"/><w:jc w:val="'+align+'"/></w:pPr>'+inside+'</w:p>'
+    prevY=last.y;i=j
+  }
+  return {w,h,margin,blank:!rows.length,body:body||'<w:p/>'}
+}
