@@ -12,7 +12,7 @@ async function pdf(name,names){
  return {name,mimeType:'application/pdf',buffer:Buffer.from(await d.save())}
 }
 const first=await pdf('first.pdf',['Alpha','Bravo']),extra=await pdf('extra.pdf',['Charlie','Delta']),last=await pdf('last.pdf',['Echo'])
-try{for(const width of [320,390,1280]){
+try{for(const width of [320,390,1280,2048]){
  const ctx=await browser.newContext({hasTouch:width<500,viewport:{width,height:880}}),p=await ctx.newPage(),errors=[],network=[]
  p.setDefaultTimeout(20000);p.on('pageerror',e=>errors.push(e.message));p.on('request',r=>{if(/^https?:/.test(r.url())&&(new URL(r.url()).origin!==new URL(home).origin||r.method()!=='GET'))network.push(r.url())})
  await p.goto(new URL('tools/merge-pdf-images/',home).href)
@@ -27,7 +27,7 @@ try{for(const width of [320,390,1280]){
  const seq=()=>rows.evaluateAll(rs=>rs.map(r=>r.dataset.key))
  assert.deepEqual(await seq(),['1-0','3-0','4-0','4-1','1-1','2-0'])
  // Same-source reorder, via actual desktop drag or mobile touch-handle drag.
- if(wk)await p.getByRole('button',{name:'Move page 4 earlier'}).click();else if(width===1280)await rows.nth(3).dragTo(rows.nth(2));else{
+ if(wk)await p.getByRole('button',{name:'Move page 4 earlier'}).click();else if(width>=1280)await rows.nth(3).dragTo(rows.nth(2));else{
    await rows.nth(3).scrollIntoViewIfNeeded();const handle=await rows.nth(3).locator('.handle').boundingBox(),dst=await rows.nth(2).boundingBox(),session=await ctx.newCDPSession(p)
    const start={x:Math.floor(handle.x+handle.width/2),y:Math.floor(handle.y+handle.height/2)},end={x:Math.floor(dst.x+dst.width/2),y:Math.floor(dst.y+dst.height/2)}
    await session.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[start]});await session.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[end]});await session.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});await session.detach()
@@ -54,5 +54,28 @@ try{for(const width of [320,390,1280]){
  const [prepend]=await Promise.all([p.waitForEvent('filechooser'),p.getByRole('button',{name:'Insert files before page 1',exact:true}).click()]);await prepend.setFiles(png);await p.waitForFunction(()=>document.querySelectorAll('.page-item').length===7)
  const [append]=await Promise.all([p.waitForEvent('filechooser'),p.getByRole('button',{name:'Insert files after page 7',exact:true}).click()]);await append.setFiles(last);await p.waitForFunction(()=>document.querySelectorAll('.page-item').length===8)
  assert.deepEqual(await seq(),['6-0','4-0','4-1','1-0','1-1','2-0','5-0','7-0'])
- assert.deepEqual(errors,[]);assert.deepEqual(network,[]);console.log((wk?'WebKit ':'Edge ')+width+'px: exact-gap insertion, thumbnails, page reorder, file removal/regroup and both exports passed');await ctx.close()
+ // The gallery is row-major with a real insertion boundary and move target at each wrap.
+ const cols=width>=1200?6:2
+ const rects=await rows.evaluateAll(es=>es.map(el=>{const r=el.getBoundingClientRect(),q=el.querySelector('.page-paper').getBoundingClientRect();return {x:r.x,y:r.y,w:q.width,h:q.height}}))
+ assert.equal(rects.filter(r=>Math.abs(r.y-rects[0].y)<1).length,cols)
+ assert.ok(rects[cols].y>rects[0].y && Math.abs(rects[cols].x-rects[0].x)<1)
+ assert.ok(rects[0].h>rects[0].w&&rects[0].w>(width>=1280?130:85))
+ assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+ // Start with eight pages; add a one-page source at the row boundary, then move it across that boundary.
+ const [edge]=await Promise.all([p.waitForEvent('filechooser'),p.getByRole('button',{name:'Insert files after page '+cols,exact:true}).click()])
+ await edge.setFiles(last);await p.waitForFunction(()=>document.querySelectorAll('.page-item').length===9)
+ const before=await seq();assert.equal(before[cols],'8-0')
+ await rows.nth(cols).scrollIntoViewIfNeeded()
+ if(wk)await p.getByRole('button',{name:'Move page '+(cols+1)+' earlier',exact:true}).click()
+ else if(width>=1280)await rows.nth(cols).dragTo(rows.nth(cols-1))
+ else {
+    await rows.nth(cols-1).evaluate(e=>e.scrollIntoView({block:'center'}))
+    const a=await rows.nth(cols).locator('.handle').boundingBox(),b=await rows.nth(cols-1).boundingBox(),cdp=await ctx.newCDPSession(p)
+    const start={x:Math.floor(a.x+a.width/2),y:Math.floor(a.y+a.height/2)},end={x:Math.floor(b.x+b.width/2),y:Math.floor(b.y+b.height/2)}
+    await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[start]});await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[end]});await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});await cdp.detach()
+ }
+ const expected=[...before];expected.splice(cols-1,0,expected.splice(cols,1)[0]);assert.deepEqual(await seq(),expected)
+ const label={'6-0':'img','4-0':'Charlie','4-1':'Delta','1-0':'Alpha','1-1':'Bravo','2-0':'Echo','5-0':'Echo','7-0':'Echo','8-0':'Echo'}
+ await extract(expected.map(k=>label[k]))
+ assert.deepEqual(errors,[]);assert.deepEqual(network,[]);console.log((wk?'WebKit ':'Edge ')+width+'px: row-major gallery, wrap insertion/drag, thumbnails, file regroup and parsed exports passed');await ctx.close()
 }}finally{await browser.close();if(server)await new Promise(r=>server.httpServer.close(r))}
