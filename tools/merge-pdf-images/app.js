@@ -1,6 +1,17 @@
 import { PDFDocument, PDFName, PDFDict } from 'pdf-lib'
 const $ = id => document.getElementById(id)
-const entries = []
+import { renderPageView } from './page-view.js'
+const entries = [], order=[]
+let view='files', gapIndex=null
+function syncFiles(){
+ const ids=new Map(order.map(p=>[p.e.id,p.e]));entries.splice(0,entries.length,...ids.values())
+}
+function insertAt(i){if(busy)return;gapIndex=i;$('insert-files').click()}
+$('insert-files').oncancel=()=>{gapIndex=null}
+$('insert-files').onchange=e=>{const files=Array.from(e.target.files),i=gapIndex;e.target.value='';gapIndex=null;add(files,i??order.length)}
+for(const name of ['files','pages'])$('view-'+name).onclick=()=>{view=name;render()}
+function movePage(key,i){if(busy||i<0||i>=order.length)return;const from=order.findIndex(p=>p.key===key);if(from<0||from===i)return;const [p]=order.splice(from,1);order.splice(i,0,p);syncFiles();render();$('status').textContent='Moved page to position '+(i+1)+'.'}
+
 let busy = false, drag = null, serial = 0
 const pages = () => entries.reduce((n,x)=>n+x.pages,0)
 const bytes = () => entries.reduce((n,x)=>n+x.file.size,0)
@@ -8,11 +19,19 @@ function move(id, offset) {
   if(busy) return
   const i=entries.findIndex(x=>x.id===id), j=i+offset
   if(i<0||j<0||j>=entries.length)return
-  entries.splice(j,0,entries.splice(i,1)[0]);render()
-  $('status').textContent='Moved '+entries[j].file.name+' to position '+(j+1)+'.'
+  const target=entries[j], group=order.filter(p=>p.e.id===id), rest=order.filter(p=>p.e.id!==id)
+  const at=offset<0?rest.findIndex(p=>p.e===target):rest.findLastIndex(p=>p.e===target)+1
+  rest.splice(at,0,...group);order.splice(0,order.length,...rest);syncFiles();render()
+  $('status').textContent='Moved '+group[0].e.file.name+' to position '+(entries.indexOf(group[0].e)+1)+'.'
 }
 function render(){
   $('files').disabled=busy; $('merge').disabled=busy||!entries.length
+  if(!entries.length)view='files'
+  $('view-switch').hidden=!entries.length;$('order-tip').hidden=!entries.length
+  for(const name of ['files','pages']){$('view-'+name).setAttribute('aria-pressed',String(name===view));$('view-'+name).disabled=busy}
+  $('order-tip').textContent=view==='files'?'Files are listed by first appearance. Moving a file keeps its pages together. Use Pages to see the exact output order.':'Drag a page or use the arrows. Choose + to insert a PDF or image at that spot.'
+  $('list').hidden=view!=='files';$('pages-list').hidden=view!=='pages'
+  renderPageView({order,visible:view==='pages',busy,onMove:movePage,onInsert:insertAt})
   $('list').replaceChildren()
   $('count').textContent=entries.length ? entries.length+' file'+(entries.length===1?'':'s')+' · '+pages()+' page'+(pages()===1?'':'s')+' in your PDF' : 'No files yet.'
   for(const [i,e] of entries.entries()){
@@ -26,7 +45,7 @@ function render(){
     for(const [action,label,off] of [['up','↑',i===0],['down','↓',i===entries.length-1],['remove','Remove',false]]){
       const b=document.createElement('button');b.type='button';b.textContent=label;b.disabled=busy||off
       b.id='act-'+e.id+'-'+action;b.setAttribute('aria-label',(action==='remove'?'Remove':'Move '+action)+' '+e.file.name)
-      b.onclick=()=>{if(action==='remove'){entries.splice(i,1);render();$('status').textContent='Removed '+e.file.name+'.';(document.querySelector('#list button:not(:disabled)')||$('files')).focus()}else{move(e.id,action==='up'?-1:1);const next=document.getElementById(b.id);(next.disabled?document.getElementById('act-'+e.id+'-'+(action==='up'?'down':'up')):next).focus()}}
+      b.onclick=()=>{if(action==='remove'){order.splice(0,order.length,...order.filter(p=>p.e!==e));syncFiles();render();$('status').textContent='Removed '+e.file.name+'.';(document.querySelector('#list button:not(:disabled)')||$('files')).focus()}else{move(e.id,action==='up'?-1:1);const next=document.getElementById(b.id);(next.disabled?document.getElementById('act-'+e.id+'-'+(action==='up'?'down':'up')):next).focus()}}
       actions.append(b)
     }
     li.append(name,actions);$('list').append(li)
@@ -50,7 +69,7 @@ async function openImage(file){
   const url=URL.createObjectURL(file),img=new Image();img.src=url
   try{await img.decode();return {image:img,width:img.naturalWidth,height:img.naturalHeight,release:()=>URL.revokeObjectURL(url)}}catch{URL.revokeObjectURL(url);throw Error('This image could not be decoded.')}
 }
-async function add(files){
+async function add(files,at=order.length){
   if(busy||!files.length)return
   busy=true;render();$('error').textContent='';const errors=[]
   try{for(const file of files){try{
@@ -58,7 +77,8 @@ async function add(files){
     if(bytes()+file.size>100e6)throw Error('The combined limit is 100 MB.')
     $('status').textContent='Checking '+file.name+'…'
     const meta=await inspect(file);if(pages()+meta.pages>500)throw Error('The limit is 500 pages.')
-    entries.push({file,...meta,id:++serial})
+    const e={file,...meta,id:++serial};entries.push(e)
+    const group=Array.from({length:e.pages},(_,n)=>({e,n,key:e.id+'-'+n}));order.splice(at,0,...group);at+=group.length;syncFiles()
   }catch(err){const reason=/encrypt|password/i.test(err.message)?'This PDF is locked. Choose an unlocked copy.':err.message;errors.push(file.name+': '+reason)}}}
   finally{busy=false;render();$('error').textContent=errors.join('\n');$('status').textContent=entries.length?'Ready. Drag files or use the arrows to change their order.':'Choose files to begin.'}
 }
@@ -82,11 +102,13 @@ $('merge').onclick=async()=>{
   busy=true;render();$('error').textContent=''
   try{
     const out=await PDFDocument.create()
+    // Copy each source once (shared PDF resources stay shared), then append in display order.
+    const copied=new Map()
     for(const [i,x] of entries.entries()){
-      $('status').textContent='Combining file '+(i+1)+' of '+entries.length+'…'
-      if(x.kind==='pdf'){const src=await PDFDocument.load(await x.file.arrayBuffer());for(const p of await out.copyPages(src,src.getPageIndices()))out.addPage(p)}
-      else await addImage(out,x.file)
+      $('status').textContent='Preparing file '+(i+1)+' of '+entries.length+'...'
+      if(x.kind==='pdf'){const src=await PDFDocument.load(await x.file.arrayBuffer());copied.set(x.id,await out.copyPages(src,src.getPageIndices()))}
     }
+    for(const p of order){if(p.e.kind==='pdf')out.addPage(copied.get(p.e.id)[p.n]);else await addImage(out,p.e.file)}
     const a=document.createElement('a'),url=URL.createObjectURL(new Blob([await out.save()],{type:'application/pdf'}));a.href=url
     const base=$('filename').value.trim().replace(/\.pdf$/i,'').replace(/[<>:"/\\|?*\x00-\x1f]/g,'-').replace(/\.+$/,'').trim()
     a.download=(base||'merged')+'.pdf';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);$('status').textContent='Downloaded '+a.download+' · '+pages()+' pages.'
