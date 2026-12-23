@@ -43,3 +43,5 @@ header{display:flex;align-items:center;gap:4px}#file-tools{margin-left:auto}#fil
 .dark #page-panel #thumbs .thumb[aria-current=true]{border:2px solid #c4a8ff;background:var(--control);color:var(--text);box-shadow:none}
 .dark #page-panel #thumbs .thumb:focus-visible{outline:2px dashed #80d2ff;outline-offset:-5px}
 @media(forced-colors:active){.dark #page-panel #thumbs .thumb[aria-current=true]{border-color:Highlight}}
+
+header .tool-hub-brand{display:inline-flex;align-items:center;gap:7px;min-height:40px}header .tool-hub-brand img{display:block;flex:none}
