@@ -1,0 +1,21 @@
+/* Theme the application chrome, never document pixels or mark colors. */
+.hk-theme-toggle{margin-inline-start:auto;display:inline-grid;place-items:center;flex:0 0 42px;inline-size:42px;block-size:42px;min-height:42px;padding:0;border:1px solid #c8c3d6;border-radius:12px;background:#fff;color:#473b68}
+.hk-theme-toggle svg{width:20px;height:20px}.hk-theme-toggle .sun,.dark .hk-theme-toggle .moon,.hk-embedded .hk-theme-toggle{display:none}.dark .hk-theme-toggle .sun{display:block}
+header nav:has(.hk-theme-toggle){flex-wrap:nowrap}header nav:has(.hk-theme-toggle) strong{min-width:0;line-height:1.2}
+#file-tools:not([hidden]) + .hk-theme-toggle{margin-left:6px}
+html.dark{color-scheme:dark;--bg:#181620;--panel:#24212e;--control:#322d40;--border:#5d556e;--text:#f4f0ff;--muted:#c8bfd7;--link:#c9b8ff;--selected:#443758;--action:#6950b2;--purple:var(--link);background:var(--bg);color:var(--text)}
+.dark body{background:var(--bg);color:var(--text)}
+.dark :is(header,.box,.view,.intro,.tool-strip,.tool-options,.review-sheet,.review-dock,.flow,.pages,aside,#object-tools,#page-panel,#find-panel,#text-menu,dialog:not(#live,.crop-sheet)){background:var(--panel);color:var(--text);border-color:var(--border)}
+.dark :is(header a,nav a,.kicker,.eyebrow,.download-link,#all){color:var(--link)}
+.dark :is(header span,.lead,.fine,aside p,.footnote,small,.box p,.intro p:not(.eyebrow),.tool-strip p,.tool-strip>.row label,.toolbar-group>span,.find-result small,#find-count,#find-panel label,#numbers,#size-estimate,.pages #export-state:not(:empty),#status:not(:empty),main:has(#landing[hidden]) #status,.box>p:not(.eyebrow)){color:var(--muted)}
+.dark :is(button:not(#live *, .crop-sheet *, #native-layer *),.picker,.page-item .handle,.tool-drop summary,select:not(.crop-sheet *),input:not([type=color],[type=file],[type=radio],[type=checkbox],#inline-text,#native-input),textarea:not(#inline-text,#native-input)){background:var(--control);color:var(--text);border-color:var(--border)}
+.dark :is(.primary:not(#live *),.btn,#view-switch [aria-pressed=true],button[aria-pressed=true]:not(.crop-sheet *),.review-dock #next-scan,.review-dock #finish){background:var(--action);color:white;border-color:#967fce}
+.dark :is(#pages-list,#view-switch,.scroll,.toolbar-group,#drop:not(.box),.stage:not(.crop-sheet *)){background:#1c1925;border-color:var(--border)}
+.dark :is(.page-actions button,.page-item .handle,#view-switch button){color:var(--text)}
+.dark :is(.choice,.result-row,#files li,#list li,fieldset,.history-compact){border-color:var(--border)}
+.dark :is(.choice:has(input:checked),.thumb[aria-current=true],.find-result[aria-current=true],.pages li button[aria-current=true],.review-actions [aria-expanded=true],.filter-tray [aria-pressed=true]){background:var(--selected);color:var(--text);border-color:#bca2ff}
+.dark :is(.review-actions button[aria-pressed=true],.page-gap:hover,.page-gap:focus-visible){background:var(--selected);color:var(--text)}
+.dark .page-gap{background:transparent;color:var(--link)}.dark :is(#error,#text-menu button){color:#ffa8ba}.dark #text-menu button:hover{background:#502b3a}
+.dark .complete{color:#acf3c9;background:#213e30}.dark :focus-visible{outline-color:#c4a8ff}
+.dark #ink,.dark #sheet,.dark #inline-text,.dark #native-input,.dark .page-paper{color-scheme:light}
+.dark #ink{background:white}

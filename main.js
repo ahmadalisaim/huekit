@@ -9,12 +9,17 @@ pdf.GlobalWorkerOptions.workerSrc=worker
 const $=id=>document.getElementById(id)
 const icons={Maximize,Minimize,CircleHelp,Moon,Sun,Upload,FileText,X,ChevronLeft,ChevronRight,SlidersHorizontal,RotateCcw,Pipette,ArrowLeftRight,Files,ChevronDown,Download,ShieldCheck}
 function theme(dark){
+ document.documentElement.classList.toggle('dark',dark)
  document.body.classList.toggle('dark',dark)
+ $('theme').setAttribute('aria-label',dark?'Switch to light mode':'Switch to dark mode')
  $('theme').innerHTML='<i data-lucide="'+(dark?'sun':'moon')+'"></i>'
  createIcons({icons:{...icons,Printer}})
 }
-theme(localStorage.theme==='dark')
-$('theme').onclick=()=>{theme(!document.body.classList.contains('dark'));localStorage.theme=document.body.className}
+const savedTheme=()=>{try{return localStorage.getItem('theme')==='dark'}catch{return false}}
+theme(savedTheme())
+window.addEventListener('storage',e=>{if(e.key==='theme'||e.key===null)theme(savedTheme())})
+window.addEventListener('pageshow',()=>theme(savedTheme()))
+$('theme').onclick=()=>{theme(!document.body.classList.contains('dark'));try{localStorage.setItem('theme',document.body.classList.contains('dark')?'dark':'')}catch{}}
 const dialog=document.querySelector('dialog')
 function explain(title,body){
  dialog.querySelector('h2').textContent=title
