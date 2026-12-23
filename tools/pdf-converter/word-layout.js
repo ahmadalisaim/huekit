@@ -66,7 +66,7 @@ function runs(parts){
   let xml='',prev
   for(const p of parts){
     const space=prev&&p.x-prev.end>Math.max(1,p.size*.13)&&!/\s$/.test(prev.s)&&!/^\s/.test(p.s)
-    xml+=run(space?{...p,s:' '+p.s}:p);prev=p
+    if(p.breakBefore)xml+='<w:r><w:br/></w:r>';xml+=run(space&&!p.breakBefore?{...p,s:' '+p.s}:p);prev=p
   }
   return xml
 }
@@ -143,7 +143,7 @@ export async function editablePage(page,content,pdf){
   const sourceRules=await gridRules(page,pdf,logical,sx,sy)
   const match=(a,b)=>a.cs.length===b.cs.length&&a.cs.every((c,k)=>Math.abs(c[0].x-b.cs[k][0].x)<Math.max(6,b.size*.6))
   function mapRow(r,starts,sz){
-    const tolerance=Math.max(6,sz*.65),cs=starts.map(()=>[])
+    const tolerance=Math.max(9,sz*.65),cs=starts.map(()=>[])
     if(r.x<starts[0]-tolerance)return null
     for(const p of r.a){
       let k=0
@@ -152,7 +152,7 @@ export async function editablePage(page,content,pdf){
     }
     const count=cs.filter(c=>c.length).length
     // Reject prose or a lone heading. Rows with a missing cell are valid.
-    if(count<2||!cs.every((c,k)=>!c.length||Math.abs(c[0].x-starts[k])<=tolerance))return null
+    if(count<1||!cs.every((c,k)=>!c.length||Math.abs(c[0].x-starts[k])<=tolerance))return null
     return {...r,cs}
   }
   function detect(i){
@@ -162,11 +162,22 @@ export async function editablePage(page,content,pdf){
       if(anchor.cs.length<2||anchor.cs.length>12)continue
       const starts=anchor.cs.map(c=>c[0].x),group=[]
       let matched=0,k=i
-      const maxGap=Math.max(30,anchor.size*2.7)
+      const pitchSamples=[];for(let n=Math.max(i+1,seed-3);n<Math.min(rows.length,seed+7);n++){if(match(anchor,rows[n-1])&&match(anchor,rows[n])){const d=rows[n].y-rows[n-1].y;if(d>anchor.size*.75&&d<=Math.max(30,anchor.size*2.7))pitchSamples.push(d)}}
+      pitchSamples.sort((a,b)=>a-b);const pitch=pitchSamples[Math.floor(pitchSamples.length/2)]||anchor.size*1.65
+      const maxGap=Math.max(22,pitch*1.8)
       for(;k<rows.length;k++){
         if(k>i&&rows[k].y-rows[k-1].y>maxGap)break
         const r=mapRow(rows[k],starts,anchor.size)
         if(!r)break
+        const nonempty=r.cs.map((c,index)=>c.length?index:-1).filter(index=>index>=0)
+        if(nonempty.length===1){
+          // A sparse continuation belongs to the table only with an established
+          // adjacent column grid and regular row spacing, never a free heading.
+          const nearPrevious=k>i&&rows[k].y-rows[k-1].y<=pitch*1.35
+          const nearNext=k+1<rows.length&&rows[k+1].y-rows[k].y<=pitch*1.35&&!!mapRow(rows[k+1],starts,anchor.size)
+          if(!(nearPrevious||nearNext)||nonempty[0]===0&&!(nearPrevious&&nearNext))break
+          if(group.length&&nonempty[0]>0&&rows[k].y-rows[k-1].y<pitch*.85){const cell=group.at(-1).cs[nonempty[0]],parts=r.cs[nonempty[0]];cell.push({...parts[0],breakBefore:true},...parts.slice(1));continue}
+        }
         group.push(r)
         if(match(anchor,rows[k]))matched++
       }
