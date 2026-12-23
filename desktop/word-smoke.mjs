@@ -70,7 +70,7 @@ art.drawImage(await rasterDoc.embedPng(Buffer.from(png,'base64')),{x:0,y:0,width
   if(shortForm){await page.getByRole('button',{name:'Remove synthetic-invoice.pdf',exact:true}).click();
   await page.locator('#file').setInputFiles(illustrated);await page.locator('#word-editable').check()
   const formOut=await convert('synthetic-form.docx','illustrated')
-  assert.deepEqual(formOut.info.tables,values.length?[values.map(r=>r.map(c=>c.join('')))]:[], 'two actual rows, all eight native cells, no wrapped text lost')
+  assert.deepEqual(formOut.info.tables.map(t=>t.map(r=>r.map(v=>v.trim()))),[values.map(r=>r.map(c=>c.join('')))], 'two actual rows, all eight native cells, no wrapped text lost')
   assert.equal(formOut.info.pictures,2)
   assert.equal(formOut.info.grids[0].filter(b=>b[1]==='single').length,6)
   assert.ok(formOut.info.widths[0].every((v,i)=>Math.abs(v/20-(bx[i+1]-bx[i]))<2),'source column widths')
