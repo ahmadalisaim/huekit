@@ -4,6 +4,7 @@ import {zipSync} from 'fflate'
 import {excel,lines} from './formats.js'
 import {editablePage} from './word-layout.js'
 import {packageWord} from './word-package.js'
+import {recoverPictures} from './word-pictures.js'
 pdf.GlobalWorkerOptions.workerSrc=worker
 const mime={xlsx:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',pptx:'application/vnd.openxmlformats-officedocument.presentationml.presentation',txt:'text/plain;charset=utf-8',jpg:'image/jpeg',png:'image/png',zip:'application/zip'}
 function check(j){if(j.cancelled)throw Error('Cancelled.')}
@@ -18,7 +19,7 @@ async function raster(page,ext){
   }finally{c.width=c.height=1}
 }
 export async function convertFile(file,f,base,j,say){
-  let ext=f,blob,blank=0,total=0,itemCount=0,textLen=0
+  let ext=f,blob,blank=0,total=0,itemCount=0,textLen=0,picturesSkipped=false,pictureCount=0
   try{
     say('Opening PDF…')
     const resources=new URL(import.meta.env.DEV?'/node_modules/pdfjs-dist/':'../../converter-resources/',document.baseURI).href
@@ -35,7 +36,7 @@ export async function convertFile(file,f,base,j,say){
       try{if(extract){const content=await page.getTextContent(),{items}=content;itemCount+=items.length
         textLen+=items.reduce((sum,v)=>sum+(v.str?.length||0),0)
         if(itemCount>150000||textLen>2000000)throw Error('Too much text for a browser export. Try a shorter PDF.')
-        if(f==='docx'){const model=await editablePage(page,content,pdf);if(model.blank)blank++;pages.push(model)}
+        if(f==='docx'){const model=await editablePage(page,content,pdf);if(model.blank)blank++;else{const found=await recoverPictures(page,content,pdf);picturesSkipped||=found.skipped;model.pictures=[];for(const p of found.pictures){if(pictureCount>=80||total+p.image.byteLength>48*1024*1024){picturesSkipped=true;continue}model.pictures.push(p);pictureCount++;total+=p.image.byteLength}}pages.push(model)}
         else{const row=lines(items,page.getViewport({scale:1}));if(!row.length)blank++;pages.push(row)}
       }else{const {image,w,h}=await raster(page,f==='png'?'png':'jpg');total+=image.size
         if(total>64*1024*1024)throw Error('The rendered pages exceed 64 MB. Try JPG or convert a shorter PDF.')
@@ -53,6 +54,6 @@ export async function convertFile(file,f,base,j,say){
     else if(f==='txt')blob=new Blob([pages.map(rows=>rows.map(r=>r.map(c=>c.s).join('\t')).join('\n')).join('\n\f\n')],{type:mime.txt})
     else if(f==='pptx')blob=await deck.write({outputType:'blob',compression:true})
     else if(count>1){ext='zip';blob=new Blob([zipSync(imgs,{level:0})],{type:mime.zip})}
-    check(j);return {blob,ext,base,warning:blank?blank+' page(s) had no selectable text and are blank in the export.':''}
+    check(j);return {blob,ext,base,warning:[blank?blank+' page(s) had no selectable text and are blank in the export.':'',picturesSkipped?'Some graphics could not be separated from their page. Choose Keep page appearance for full visual fidelity.':''].filter(Boolean).join(' ')}
   }finally{try{await j.task?.destroy()}catch{}j.task=null}
 }

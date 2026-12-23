@@ -17,11 +17,11 @@ function geometry(page){
   const left=margin('left',width),top=margin('top',height)
   return '<w:sectPr><w:type w:val="nextPage"/><w:pgSz w:w="'+width+'" w:h="'+height+'"'+(width>height?' w:orient="landscape"':'')+'/><w:pgMar w:top="'+top+'" w:right="'+margin('right',width-left)+'" w:bottom="'+margin('bottom',height-top)+'" w:left="'+left+'" w:header="0" w:footer="0" w:gutter="0"/></w:sectPr>'
 }
-function picture(i,page){
-  const n=i+1,cx=Math.round(page.w*12700),cy=Math.round(page.h*12700)
+function picture(n,page,full=false){
+  const cx=Math.round(page.w*12700),cy=Math.round(page.h*12700),x=Math.round((page.x||0)*12700),y=Math.round((page.y||0)*12700),title=(full?'Rendered PDF page ':'PDF picture ')+n
   // Anchor to the physical page, not the text box: no Word inline-image baseline
   // or descender can push the image down or overflow onto the following page.
-  return '<w:p><w:pPr>'+tiny+'</w:pPr><w:r><w:drawing><wp:anchor distT="0" distB="0" distL="0" distR="0" simplePos="0" relativeHeight="0" behindDoc="1" locked="0" layoutInCell="1" allowOverlap="1"><wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="page"><wp:posOffset>0</wp:posOffset></wp:positionH><wp:positionV relativeFrom="page"><wp:posOffset>0</wp:posOffset></wp:positionV><wp:extent cx="'+cx+'" cy="'+cy+'"/><wp:wrapNone/><wp:docPr id="'+n+'" name="PDF page '+n+'" descr="Rendered PDF page '+n+'"/><wp:cNvGraphicFramePr/><a:graphic><a:graphicData uri="'+dr+'picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="0" name="Page '+n+'.jpg"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="img'+n+'"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="'+cx+'" cy="'+cy+'"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:anchor></w:drawing></w:r></w:p>'
+  return '<w:r><w:drawing><wp:anchor distT="0" distB="0" distL="0" distR="0" simplePos="0" relativeHeight="0" behindDoc="'+(full?1:0)+'" locked="0" layoutInCell="1" allowOverlap="1"><wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="page"><wp:posOffset>'+x+'</wp:posOffset></wp:positionH><wp:positionV relativeFrom="page"><wp:posOffset>'+y+'</wp:posOffset></wp:positionV><wp:extent cx="'+cx+'" cy="'+cy+'"/><wp:wrapNone/><wp:docPr id="'+n+'" name="'+title+'" descr="'+title+'"/><wp:cNvGraphicFramePr/><a:graphic><a:graphicData uri="'+dr+'picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="0" name="Page '+n+'.jpg"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="img'+n+'"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="'+cx+'" cy="'+cy+'"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:anchor></w:drawing></w:r>'
 }
 function endSection(body,section){
   // Attach to the last paragraph if possible instead of adding paragraph height.
@@ -37,16 +37,20 @@ function endSection(body,section){
 /** Internal API: body is sanitized WordprocessingML from the layout writer, never raw PDF text. */
 export function packageWord(pages){
   if(!pages.length)throw Error('No pages to export.')
-  const files={},imageRels=[],parts=[];let total=0
+  const files={},imageRels=[],parts=[];let total=0,id=0
+  function addImage(p,full=false){const n=++id;total+=p.image.byteLength;if(total>64*1024*1024)throw Error('Page images exceed 64 MB. Try a shorter PDF.');const name='media/picture-'+n+'.jpg';files['word/'+name]=[p.image,{level:0}];imageRels.push(['img'+n,'image',name]);return picture(n,p,full)}
   pages.forEach((p,i)=>{
     const section=geometry(p)
     let body=p.body||minPara
     if(p.image){
-      total+=p.image.byteLength
-      if(total>64*1024*1024)throw Error('Page images exceed 64 MB. Try a shorter PDF.')
-      const name='media/page-'+(i+1)+'.jpg'
-      files['word/'+name]=[p.image,{level:0}]
-      imageRels.push(['img'+(i+1),'image',name]);body=picture(i,p)
+      body='<w:p><w:pPr>'+tiny+'</w:pPr>'+addImage(p,true)+'</w:p>'
+    }else if(p.pictures?.length){
+      const drawings=p.pictures.map(img=>addImage(img)).join('')
+      // Anchor pictures to the first body paragraph of this page. In a
+      // table-first page, add only a tiny anchor paragraph outside the table.
+      if(body.startsWith('<w:p><w:pPr>')){const pos=body.indexOf('</w:pPr>')+8;body=body.slice(0,pos)+drawings+body.slice(pos)}
+      else if(body.startsWith('<w:p>'))body='<w:p>'+drawings+body.slice(5)
+      else body='<w:p><w:pPr>'+tiny+'</w:pPr>'+drawings+'</w:p>'+body
     }
     parts.push(i===pages.length-1?body+section:endSection(body,section))
   })

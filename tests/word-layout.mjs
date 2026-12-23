@@ -26,12 +26,12 @@ const b=doc.addPage([420,595]);b.setRotation(degrees(90))
 b.drawText('Second page',{x:150,y:50,font:bold,size:18,rotate:degrees(90)})
 const rasterDoc=await PDFDocument.create(), art=rasterDoc.addPage([240,320])
 const wrap=async(d,n)=>({name:n,mimeType:'application/pdf',buffer:Buffer.from(await d.save())})
-const invoice=await wrap(doc,'synthetic-invoice.pdf')
 const browser=process.env.CONVERTER_ENGINE==='webkit'?await webkit.launch():await chromium.launch({channel:process.env.BROWSER_CHANNEL||'msedge'})
 try{
  const draw=await browser.newPage()
  const pic=await draw.evaluate(()=>{const c=document.createElement('canvas');c.width=240;c.height=320;const ctx=c.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,240,320);ctx.fillStyle='#184D65';ctx.fillRect(10,10,95,120);ctx.fillStyle='#000';ctx.font='20px sans-serif';ctx.fillText('Image-only scan',15,180);return c.toDataURL('image/png').split(',')[1]})
  await draw.close()
+ const photo=await doc.embedPng(Buffer.from(pic,'base64'));a.drawImage(photo,{x:355,y:90,width:120,height:160});b.drawImage(photo,{x:100,y:300,width:90,height:120});const invoice=await wrap(doc,'synthetic-invoice.pdf')
  art.drawImage(await rasterDoc.embedPng(Buffer.from(pic,'base64')),{x:0,y:0,width:240,height:320})
  const scan=await wrap(rasterDoc,'synthetic-scan.pdf')
  for(const width of (process.env.WORD_WIDTHS||'1280,390,320').split(',').map(Number)){
@@ -78,7 +78,7 @@ try{
   assert.ok(info.runs.some(r=>r.italic&&r.text.includes('synthetic')),'italic body style')
   assert.ok(info.tables.some(t=>t.some(row=>row.join('|')==='0007|Pencil|21')&&t.some(row=>row.join('|')==='0021|Folder|13')),'real editable table cells')
   assert.ok(info.tables.some(t=>t.length===6&&t.some(row=>row[0]==='03'&&row[2]==='Z')&&t.some(row=>row[0]==='05'&&row[1].includes('Continuation'))),'long and sparse rows stay in one table');
-  assert.equal(info.grids.length,2);for(const borders of info.grids){assert.deepEqual(borders.map(b=>b[0]),['top','left','bottom','right','insideH','insideV']);assert.ok(borders.every(b=>b[1]==='single'&&Number(b[2])>=4&&b[3]!=='FFFFFF'))}
+  assert.equal(info.pictures,2,'isolated native PDF pictures recovered on both page orientations');assert.equal(info.grids.length,2);for(const borders of info.grids){assert.deepEqual(borders.map(b=>b[0]),['top','left','bottom','right','insideH','insideV']);assert.ok(borders.every(b=>b[1]==='single'&&Number(b[2])>=4&&b[3]!=='FFFFFF'))}
   assert.ok(info.widths.every(cols=>cols.length>=3&&cols.every(w=>w>0)),'explicit native grid geometry');
   await mode.focus();await mode.press('Space');assert.ok(await mode.isChecked());assert.equal(await page.locator('#result').isVisible(),false)
   const visual=await convert('synthetic-invoice.docx','appearance')
