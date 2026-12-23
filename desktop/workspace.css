@@ -32,18 +32,18 @@ html.hk-frame body>header,html.hk-frame .hub-return{display:none!important}
 /* The web gallery intentionally breaks out of its narrow article. On desktop
    the rail already occupies part of the window: size against the workbench,
    not 100vw, and treat the queue itself as the responsive container. */
-html.hk-frame body.gallery-open main > section[aria-labelledby="queue-title"]{
+html.hk-embedded body.gallery-open main > section[aria-labelledby="queue-title"]{
   left:auto;right:auto;transform:none;width:100%;max-width:100%;min-width:0;
   box-sizing:border-box;container:hk-merge / inline-size;
 }
-html.hk-frame .gallery-open #pages-list{
+html.hk-embedded .gallery-open #pages-list{
   --cols:2;--gutter:26px;
   padding-inline:max(20px,calc(var(--gutter) / 2 + 11px));
 }
-@container hk-merge (min-width:530px){html.hk-frame .gallery-open #pages-list{--cols:3}}
-@container hk-merge (min-width:760px){html.hk-frame .gallery-open #pages-list{--cols:4}}
-@container hk-merge (min-width:990px){html.hk-frame .gallery-open #pages-list{--cols:5}}
-@container hk-merge (min-width:1220px){html.hk-frame .gallery-open #pages-list{--cols:6}}
+@container hk-merge (min-width:530px){html.hk-embedded .gallery-open #pages-list{--cols:3}}
+@container hk-merge (min-width:760px){html.hk-embedded .gallery-open #pages-list{--cols:4}}
+@container hk-merge (min-width:990px){html.hk-embedded .gallery-open #pages-list{--cols:5}}
+@container hk-merge (min-width:1220px){html.hk-embedded .gallery-open #pages-list{--cols:6}}
 
 .hk-frame .hk-bar-left{display:flex;align-items:center;gap:12px;min-width:0}
 .hk-frame .hk-rail-toggle{width:32px;padding:5px}.hk-rail-toggle:disabled{opacity:.55;cursor:default}
@@ -54,3 +54,9 @@ html.hk-frame.hk-collapsed{--rail:66px}
 .hk-frame.hk-collapsed .hk-nav{justify-content:center}
 .hk-frame.hk-collapsed .hk-section{font-size:0;height:1px;background:var(--hk-line);margin:14px 7px 8px}
 .hk-frame.hk-collapsed .hk-local{margin:auto auto 0}
+
+/* The host never reloads during tool navigation. Embedded tools scroll in
+   their own viewport; the dashboard, rail, title bar and launcher stay put. */
+.hk-frame [hidden]{display:none!important}.hk-pane-host{position:relative;height:calc(100dvh - var(--chrome));width:100%;background:#f6f5f9}.hk-pane-host iframe{display:block;width:100%;height:100%;border:0;background:#f6f5f9}.hk-pane-status{position:absolute;inset:20px auto auto 24px;color:var(--hk-muted);font:13px 'Segoe UI',sans-serif}.hk-embedded body>header,.hk-embedded .hub-return{display:none!important}
+.hk-embedded body>header:has(#file-tools:not([hidden])),.hk-embedded body>header:has(#help){display:flex!important;align-items:center;justify-content:flex-end;min-height:36px;margin:0;padding:4px 16px}.hk-embedded body>header:has(#file-tools) :is(a,span),.hk-embedded body>header:has(#help) strong,.hk-embedded body>header:has(#help) #theme{display:none}.hk-embedded body>header:has(#help) nav{margin:0;padding:0;min-height:0}
+.hk-embedded body>main{width:100%;max-width:1550px;box-sizing:border-box;margin-inline:auto;padding-inline:clamp(14px,2vw,28px)}
