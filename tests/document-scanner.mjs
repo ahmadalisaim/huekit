@@ -24,7 +24,7 @@ for(const width of [1280,390,320]){
  await page.getByRole('button',{name:'Move later'}).click();await page.getByRole('button',{name:'Page 2',exact:true}).waitFor()
  await page.getByRole('button',{name:'Scan next page'}).click();await page.waitForFunction(()=>!document.querySelector('#capture').disabled)
  await page.evaluate(()=>{window.testTrack=document.querySelector('#video').srcObject.getVideoTracks()[0]})
- await page.getByRole('button',{name:'Capture page'}).click();await page.waitForFunction(()=>document.querySelector('#status').textContent.startsWith('Page captured'))
+ await page.locator('#quick').uncheck();await page.getByRole('button',{name:'Capture page'}).click();await page.waitForFunction(()=>document.querySelector('#status').textContent.startsWith('Page captured'))
  assert.equal(await page.evaluate(()=>window.testTrack.readyState),'ended');assert.equal(await page.locator('#count').textContent(),'3 pages')
  const pdfPromise=page.waitForEvent('download');await page.getByRole('button',{name:'Download PDF'}).click();const dl=await pdfPromise;assert.equal(dl.suggestedFilename(),'HueKit-scan.pdf')
  const doc=await PDFDocument.load(await readFile(await dl.path()));assert.equal(doc.getPageCount(),3)
