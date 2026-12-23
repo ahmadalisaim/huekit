@@ -12,4 +12,5 @@ export const tools = Object.freeze([
   { title: 'Document Scanner', summary: 'Scan paper with your camera, straighten pages and save a multipage PDF.', category: 'PDF', icon: 'Scan', path: './tools/document-scanner/', keywords: ['camera', 'photos', 'images', 'scan', 'crop', 'document', 'pdf'] },
 
   { title: 'Reduce PDF Size', summary: 'Make a smaller copy of a PDF for sharing, without uploading it.', category: 'PDF', icon: 'Size', path: './tools/reduce-pdf-size/', keywords: ['compress', 'compressor', 'shrink', 'size', 'email', 'smaller', 'optimize'] },
+  { title: 'Merge PDF & Images', summary: 'Combine PDFs and photos into one document, in your order.', category: 'PDF', icon: 'Join', path: './tools/merge-pdf-images/', keywords: ['merge', 'combine', 'join', 'jpg', 'png', 'webp', 'images', 'photos'] },
 ])
