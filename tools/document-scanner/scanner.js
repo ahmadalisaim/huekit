@@ -1,8 +1,9 @@
 import {PDFDocument} from 'pdf-lib'
-import {canvas,scaled,turn,fullPage,validQuad,project,jpeg} from './imaging.js'
+import {canvas,scaled,turn,fullPage,validQuad,project,pagePixels,jpeg} from './imaging.js'
 const $=id=>document.getElementById(id),pages=[];let selected=-1,original=null,rotated=null,preview=false,busy=false,stream=null,token=0,serial=0
 const say=s=>{$('status').textContent=s},current=()=>pages[selected],maxPages=24,maxBytes=80*1024*1024
-const controls=['camera','pick','mode','rotate','reset','filter','earlier','later','remove','paper','save','capture']
+const presets=Object.freeze({high:{limit:3000,jpeg:.94},medium:{limit:2200,jpeg:.80},low:{limit:1400,jpeg:.55}})
+const controls=['camera','pick','mode','rotate','reset','filter','earlier','later','remove','paper','quality','save','capture']
 function controlsUpdate(){for(const id of controls)$(id).disabled=busy; $('capture').disabled=busy||!stream||!$('video').videoWidth;$('earlier').disabled=busy||selected<1;$('later').disabled=busy||selected===pages.length-1}
 async function run(fn){if(busy)return;busy=true;controlsUpdate();try{await fn()}catch(e){say(e.message||'Something went wrong. Please try again.')}finally{busy=false;controlsUpdate()}}
 function stop(){token++;if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;$('video').srcObject=null;$('live').hidden=true;controlsUpdate()}
@@ -32,7 +33,7 @@ $('mode').onclick=()=>{preview=!preview;draw()};$('filter').onchange=()=>{curren
 $('rotate').onclick=()=>{const p=current();p.rot=(p.rot+1)%4;p.q=[p.q[3],p.q[0],p.q[1],p.q[2]].map(([x,y])=>[1-y,x]);rotated=turn(original,p.rot);draw()}
 for(const [id,d] of [['earlier',-1],['later',1]])$(id).onclick=()=>{const j=selected+d;if(!pages[j])return;[pages[j],pages[selected]]=[pages[selected],pages[j]];selected=j;list();draw();controlsUpdate()}
 $('remove').onclick=()=>run(async()=>{pages.splice(selected,1);if(pages.length)await select(Math.min(selected,pages.length-1));else{selected=-1;original=rotated=null;$('canvas').width=$('canvas').height=1;list()}say('Page removed.')})
-$('save').onclick=()=>run(async()=>{stop();const doc=await PDFDocument.create();doc.setTitle('Scanned document');doc.setCreator('HueKit Document Scanner')
-  for(const [i,p] of pages.entries()){say('Preparing page '+(i+1)+' of '+pages.length+'…');await new Promise(r=>setTimeout(r,0));const base=await decode(p.blob),src=turn(base,p.rot),scan=project(src,p.q,p.filter),bytes=await (await jpeg(scan,.94)).arrayBuffer(),img=await doc.embedJpg(bytes);const fmt=$('paper').value;let size=fmt==='letter'?[612,792]:[595.28,841.89];if(scan.width>scan.height)size.reverse();if(fmt==='image')size=[scan.width*.36,scan.height*.36];const page=doc.addPage(size),s=Math.min(size[0]/img.width,size[1]/img.height),w=img.width*s,h=img.height*s;page.drawImage(img,{x:(size[0]-w)/2,y:(size[1]-h)/2,width:w,height:h});for(const c of new Set([base,src,scan])){c.width=c.height=1}}
+$('save').onclick=()=>run(async()=>{stop();const preset=presets[$('quality').value]||presets.high,doc=await PDFDocument.create();doc.setTitle('Scanned document');doc.setCreator('HueKit Document Scanner')
+  for(const [i,p] of pages.entries()){say('Preparing page '+(i+1)+' of '+pages.length+'…');await new Promise(r=>setTimeout(r,0));const base=await decode(p.blob),src=turn(base,p.rot),native=pagePixels(src,p.q),scan=project(src,p.q,p.filter,preset.limit),bytes=await (await jpeg(scan,preset.jpeg)).arrayBuffer(),img=await doc.embedJpg(bytes);const fmt=$('paper').value;let size=fmt==='letter'?[612,792]:[595.28,841.89];if(native[0]>native[1])size.reverse();if(fmt==='image')size=native.map(px=>px*.36);const page=doc.addPage(size),s=Math.min(size[0]/img.width,size[1]/img.height),w=img.width*s,h=img.height*s;page.drawImage(img,{x:(size[0]-w)/2,y:(size[1]-h)/2,width:w,height:h});for(const c of new Set([base,src,scan])){c.width=c.height=1}}
   const bytes=await doc.save(),url=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'}));const a=document.createElement('a');a.href=url;a.download='HueKit-scan.pdf';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);say('PDF ready. '+pages.length+' '+(pages.length===1?'page':'pages')+' exported.')})
 controlsUpdate()

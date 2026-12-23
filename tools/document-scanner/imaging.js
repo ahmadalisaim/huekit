@@ -7,10 +7,14 @@ export function validQuad(q){
 export function canvas(w,h){const c=document.createElement('canvas');c.width=Math.max(1,Math.round(w));c.height=Math.max(1,Math.round(h));return c}
 export function scaled(w,h,limit){const s=Math.min(1,limit/Math.max(w,h));return [Math.max(1,Math.round(w*s)),Math.max(1,Math.round(h*s))]}
 export function turn(src,n){if(!n)return src;const c=canvas(n%2?src.height:src.width,n%2?src.width:src.height),g=c.getContext('2d');g.translate(c.width/2,c.height/2);g.rotate(n*Math.PI/2);g.drawImage(src,-src.width/2,-src.height/2);return c}
+export function pagePixels(src,q,limit=3000){
+  const d=(a,b)=>Math.hypot((q[a][0]-q[b][0])*(src.width-1),(q[a][1]-q[b][1])*(src.height-1))
+  return scaled(1+Math.max(d(0,1),d(3,2)),1+Math.max(d(0,3),d(1,2)),limit)
+}
 export function project(src,q,mode,limit=3000){
   if(!validQuad(q))throw Error('Corners must form a single page.')
-  const sw=src.width,sh=src.height,p=q.map(([x,y])=>[x*(sw-1),y*(sh-1)]),d=(a,b)=>Math.hypot(p[a][0]-p[b][0],p[a][1]-p[b][1])
-  const [w,h]=scaled(1+Math.max(d(0,1),d(3,2)),1+Math.max(d(0,3),d(1,2)),limit),out=canvas(w,h)
+  const sw=src.width,sh=src.height,p=q.map(([x,y])=>[x*(sw-1),y*(sh-1)])
+  const [w,h]=pagePixels(src,q,limit),out=canvas(w,h)
   const g=out.getContext('2d'),srcG=src.getContext('2d',{willReadFrequently:true})
   const fast=q.every((v,i)=>v.every((n,j)=>n===fullPage()[i][j]))
   let img
