@@ -20,7 +20,7 @@ for(const width of [1280,390,320]){
  await page.waitForFunction(()=>document.querySelector('#edit-title').textContent.endsWith('1')&&!document.querySelector('#rotate').disabled)
  await page.getByRole('button',{name:'Refine edges',exact:true}).click();const corner=page.getByRole('button',{name:'Top left crop corner'});await corner.focus();await corner.press('Shift+ArrowRight');await corner.press('Shift+ArrowDown')
  assert.notEqual(await page.locator('#polygon').getAttribute('points'),'0,0 100,0 100,100 0,100')
- await page.getByRole('button',{name:'Rotate 90°'}).click();await page.getByRole('button',{name:'Apply edges'}).click();await page.locator('#filter').selectOption('contrast')
+ await page.getByRole('button',{name:'Rotate 90°'}).click();await page.getByRole('button',{name:'Apply edges'}).click();await page.getByRole('button',{name:'Filters',exact:true}).click();await page.getByRole('button',{name:'High contrast'}).click()
  await page.getByRole('button',{name:'Reorder'}).click();await page.getByRole('button',{name:'Move later'}).click();await page.getByRole('button',{name:'Apply order'}).click();await page.getByRole('button',{name:'Page 2',exact:true}).waitFor()
  await page.getByRole('button',{name:'Scan next page'}).click();await page.waitForFunction(()=>!document.querySelector('#capture').disabled)
  await page.evaluate(()=>{window.testTrack=document.querySelector('#video').srcObject.getVideoTracks()[0]})
