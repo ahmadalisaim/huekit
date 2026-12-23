@@ -1,0 +1,2 @@
+Tesseract.js 6.0.1 and tesseract.js-core: Apache License 2.0. See LICENSE-APACHE.txt and worker-notices.txt.
+English LSTM model: https://github.com/tesseract-ocr/tessdata_fast (Apache 2.0); distributed by @tesseract.js-data/eng 1.0.0 (MIT packaging) in 4.0.0_best_int/eng.traineddata.gz. No model or images are fetched from an outside service by this tool.
