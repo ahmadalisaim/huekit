@@ -29,7 +29,7 @@ art.drawImage(await rasterDoc.embedPng(Buffer.from(png,'base64')),{x:0,y:0,width
   assert.ok(await page.locator('#word-editable').isChecked());assert(await mode.isVisible());assert(await page.evaluate(()=>document.documentElement.classList.contains('dark')));assert.equal(await page.locator('select#word-mode').count(),0)
   async function convert(expected,asset){
    await page.locator('#run').click();await page.locator('#download:visible').waitFor();const bytes=await exported(()=>page.locator('#download').click(),'.docx');
-   const files=unzipSync(bytes),xml=strFromU8(files['word/document.xml'])
+   if(process.env.WORD_NATIVE_ARTIFACTS){const {writeFile,mkdir}=await import('node:fs/promises');const {join}=await import('node:path');await mkdir(process.env.WORD_NATIVE_ARTIFACTS,{recursive:true});await writeFile(join(process.env.WORD_NATIVE_ARTIFACTS,asset+'.docx'),bytes);}const files=unzipSync(bytes),xml=strFromU8(files['word/document.xml'])
    // Independent, namespace-aware checks of the exported OOXML, not serializer helpers.
    const info=await page.evaluate(x=>{
     const d=new DOMParser().parseFromString(x,'application/xml')
@@ -38,6 +38,9 @@ art.drawImage(await rasterDoc.embedPng(Buffer.from(png,'base64')),{x:0,y:0,width
      text:all(d,'t').map(n=>n.textContent).join(' '),
      sizes:all(d,'pgSz').map(n=>[Number(w(n,'w')),Number(w(n,'h'))]),
      runs:all(d,'r').map(r=>({text:all(r,'t').map(n=>n.textContent).join(''),bold:!!all(r,'b').length,italic:!!all(r,'i').length,sz:Number(all(r,'sz').map(n=>w(n,'val'))[0]||0)})),
+     tables:all(d,'tbl').map(t=>all(t,'tr').map(r=>all(r,'tc').map(c=>all(c,'t').map(n=>n.textContent).join('')))),
+     grids:all(d,'tbl').map(t=>all(t,'tblBorders').flatMap(b=>Array.from(b.children).map(e=>[e.localName,w(e,'val'),w(e,'sz'),w(e,'color')]))),
+     widths:all(d,'tbl').map(t=>all(t,'gridCol').map(n=>Number(w(n,'w')))),
      tables:all(d,'tbl').map(t=>all(t,'tr').map(r=>all(r,'tc').map(c=>all(c,'t').map(n=>n.textContent).join('')))),
      pictures:all(d,'blip').length}
    },xml)
@@ -50,6 +53,8 @@ art.drawImage(await rasterDoc.embedPng(Buffer.from(png,'base64')),{x:0,y:0,width
   assert.ok(info.runs.some(r=>r.italic&&r.text.includes('synthetic')),'italic body style')
   assert.ok(info.tables.some(t=>t.some(row=>row.join('|')==='0007|Pencil|21')&&t.some(row=>row.join('|')==='0021|Folder|13')),'real editable table cells')
   assert.ok(info.tables.some(t=>t.length===6&&t.some(row=>row[0]==='03'&&row[2]==='Z')&&t.some(row=>row[0]==='05'&&row[1].includes('Continuation'))),'long and sparse rows stay in one table');
+  assert.equal(info.grids.length,2);for(const borders of info.grids){assert.deepEqual(borders.map(b=>b[0]),['top','left','bottom','right','insideH','insideV']);assert.ok(borders.every(b=>b[1]==='single'&&Number(b[2])>=4&&b[3]!=='FFFFFF'))}
+  assert.ok(info.widths.every(cols=>cols.length>=3&&cols.every(w=>w>0)),'explicit native grid geometry');
   await mode.check();assert.equal(await page.locator('#result').isVisible(),false)
   const visual=await convert('synthetic-invoice.docx','appearance')
   assert.deepEqual(visual.info.sizes,info.sizes);assert.equal(visual.info.pictures,2);assert.equal(visual.info.text.trim(),'')
