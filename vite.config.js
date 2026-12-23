@@ -8,6 +8,7 @@ export default defineConfig({
     rolldownOptions: {
       input: {
         hub: entry('./index.html'),
+        documentScanner: entry('./tools/document-scanner/index.html'),
         pdfEditor: entry('./tools/pdf-editor/index.html'),
         huePdf: entry('./tools/hue-pdf/index.html'),
       },
