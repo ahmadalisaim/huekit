@@ -5,7 +5,7 @@ import {canvas,scaled,turn,fullPage,validQuad,project,pagePixels,jpeg} from './i
 const $=id=>document.getElementById(id),pages=[];let selected=-1,original=null,rotated=null,preview=false,busy=false,stream=null,token=0,serial=0,retakeId=null,autoEdges=true,endFeedback=null
 const say=s=>{$('status').textContent=s},current=()=>pages[selected],maxPages=24,maxBytes=80*1024*1024
 const presets=Object.freeze({high:{limit:3000,jpeg:.94},medium:{limit:2200,jpeg:.80},low:{limit:1400,jpeg:.55}})
-const controls=['camera','pick','pick-more','next-scan','finish','retake','edges','mode','rotate','reset','filter','earlier','later','remove','paper','quality','save','capture']
+const controls=['camera','pick','pick-more','next-scan','finish','retake','edges','mode','rotate','reset','filter','earlier','later','remove','paper','quality','ocr-enable','save','capture']
 function controlsUpdate(){for(const id of controls)$(id).disabled=busy; $('next-scan').disabled=busy||pages.length>=maxPages;$('capture').disabled=busy||!stream||!$('video').videoWidth;$('earlier').disabled=busy||selected<1;$('later').disabled=busy||selected===pages.length-1}
 async function run(fn){if(busy)return;busy=true;controlsUpdate();try{await fn()}catch(e){say(e.message||'Something went wrong. Please try again.')}finally{busy=false;controlsUpdate();queueEstimate()}}
 function stop(){token++;retakeId=null;endFeedback?.();endFeedback=null;if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;$('video').srcObject=null;if($('live').open)$('live').close();$('live').hidden=true;controlsUpdate();queueEstimate()}
@@ -71,13 +71,42 @@ async function measure(rev){
         if(cache.size>=6)cache.delete(cache.keys().next().value);cache.set(key,n);bytesCache.set(p,cache)
       }total+=n
     }
-    if(rev===measureGen){const out=$('size-estimate');out.dataset.bytes=String(total);out.textContent='Estimated image PDF: about '+prettyBytes(total)+'.'}
+    if(rev===measureGen){const out=$('size-estimate');out.dataset.bytes=String(total);out.textContent='Estimated PDF size: about '+prettyBytes(total)+($('ocr-enable').checked?' before the OCR text layer.':'.')}
   }catch{if(rev===measureGen)$('size-estimate').textContent='Size estimate unavailable. You can still download the PDF.'}
   finally{measuring=false}
 }
-$('quality').addEventListener('change',queueEstimate);document.addEventListener('visibilitychange',()=>{if(!document.hidden)queueEstimate()})
+$('quality').addEventListener('change',queueEstimate);$('ocr-enable').addEventListener('change',queueEstimate);document.addEventListener('visibilitychange',()=>{if(!document.hidden)queueEstimate()})
 
-$('save').onclick=()=>run(async()=>{stop();clearTimeout(measureTimer);measureGen++;const preset=presets[$('quality').value]||presets.high,doc=await PDFDocument.create();doc.setTitle('Scanned document');doc.setCreator('HueKit Document Scanner')
-  for(const [i,p] of pages.entries()){say('Preparing page '+(i+1)+' of '+pages.length+'…');await new Promise(r=>setTimeout(r,0));const {scan,native,blob}=await encodePage(p,preset),img=await doc.embedJpg(await blob.arrayBuffer());const fmt=$('paper').value;let size=fmt==='letter'?[612,792]:[595.28,841.89];if(native[0]>native[1])size.reverse();if(fmt==='image')size=native.map(px=>px*.36);const page=doc.addPage(size),s=Math.min(size[0]/img.width,size[1]/img.height),w=img.width*s,h=img.height*s;const placement={x:(size[0]-w)/2,y:(size[1]-h)/2,width:w,height:h};page.drawImage(img,placement);scan.width=scan.height=1}
-  const bytes=await doc.save(),url=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'}));const a=document.createElement('a');a.href=url;a.download='HueKit-scan.pdf';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);say('PDF ready. '+pages.length+' '+(pages.length===1?'page':'pages')+' exported.')})
+// Keep model/worker code out of normal image-only exports and estimates.
+const deadline=(promise,ms,msg)=>{let timer;return Promise.race([promise,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error(msg)),ms)})]).finally(()=>clearTimeout(timer))}
+$('save').onclick=()=>run(async()=>{
+  stop();clearTimeout(measureTimer);measureGen++
+  const preset=presets[$('quality').value]||presets.high,withText=$('ocr-enable').checked,fmt=$('paper').value,doc=await PDFDocument.create()
+  doc.setTitle('Scanned document');doc.setCreator('HueKit Document Scanner')
+  let session=null,closed=false,index=0,words=0,skipped=0,last=''
+  const report=t=>{if(t!==last){last=t;say(t);$('export-state').textContent=t}}
+  try{
+    if(withText){
+      report('Loading English OCR on this device...')
+      const {createOcrSession}=await import('./ocr.js')
+      const pending=createOcrSession({onProgress:m=>{if(closed)return;if(m.status==='recognizing text'&&index){const pc=Math.min(100,Math.max(0,Math.round((m.progress||0)*20)*5));report('Recognizing page '+index+' of '+pages.length+': '+pc+'%')}}})
+      pending.then(s=>{if(closed)s.close().catch(()=>{})},()=>{})
+      session=await deadline(pending,180000,'English OCR could not start in time.')
+    }
+    for(const [i,p] of pages.entries()){
+      index=i+1;report('Preparing page '+index+' of '+pages.length+'...');await new Promise(r=>setTimeout(r,0))
+      const {scan,native,blob}=await encodePage(p,preset)
+      try{
+        const img=await doc.embedJpg(await blob.arrayBuffer());let size=fmt==='letter'?[612,792]:[595.28,841.89]
+        if(native[0]>native[1])size.reverse();if(fmt==='image')size=native.map(px=>px*.36)
+        const page=doc.addPage(size),s=Math.min(size[0]/img.width,size[1]/img.height),w=img.width*s,h=img.height*s
+        const placement={x:(size[0]-w)/2,y:(size[1]-h)/2,width:w,height:h};page.drawImage(img,placement)
+        if(session){report('Recognizing page '+index+' of '+pages.length+'...');const stats=await deadline(session.addOcrLayer({doc,page,canvas:scan,placement}),180000,'English OCR timed out on page '+index+'.');words+=stats.words;skipped+=stats.skipped}
+      }finally{scan.width=scan.height=1}
+    }
+    const bytes=await doc.save(),url=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'}));const a=document.createElement('a');a.href=url;a.download='HueKit-scan.pdf';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000)
+    report('PDF ready. '+pages.length+' '+(pages.length===1?'page':'pages')+' exported.'+(withText?(words?' Added '+words+' searchable '+(words===1?'word.':'words.'):' No recognizable English words were found.')+(skipped?' Some unsupported characters could not be included.':''):''))
+  }catch(e){if(withText){report('Searchable export failed. Your scans are still here. Try again, or turn off OCR to save an image PDF.');console.warn('Scanner OCR export unavailable',e?.name||'Error')}else{report('PDF export failed. Your scans are still here.');throw e}}
+  finally{closed=true;if(session)await session.close().catch(()=>{})}
+})
 controlsUpdate()
