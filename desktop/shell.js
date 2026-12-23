@@ -1,3 +1,5 @@
+import {isTauri} from '@tauri-apps/api/core'
+import {getCurrentWindow} from '@tauri-apps/api/window'
 import {tools} from '../tools/catalog.js'
 const home=location.pathname==='/'||location.pathname==='/index.html'
 const current=tools.find(t=>location.pathname.includes(t.path.slice(1)))
@@ -23,7 +25,7 @@ toggle.onclick=()=>{compact=!compact;try{localStorage.setItem(key,compact?'1':'0
 const left=el('div','hk-bar-left');left.append(toggle,name);
 
 const actions=el('div','hk-actions');const sw=el('button','hk-chrome-button');sw.type='button';sw.title='Switch tools (Ctrl+K)';sw.append(icon('search'),el('span','','Switch tools'),el('kbd','','Ctrl K'));sw.onclick=open
-const mode=el('button','hk-chrome-button hk-theme');mode.type='button';mode.append(icon('theme'));function theme(dark){doc.classList.toggle('hk-night',dark);mode.title=dark?'Use light workspace':'Use dark workspace';mode.setAttribute('aria-label',mode.title);mode.setAttribute('aria-pressed',String(dark))}
+const mode=el('button','hk-chrome-button hk-theme');mode.type='button';mode.append(icon('theme'));function theme(dark){if(isTauri())getCurrentWindow().setTheme(dark?'dark':'light').catch(()=>console.warn('Windows title-bar theme is unavailable'));doc.classList.toggle('hk-night',dark);mode.title=dark?'Use light workspace':'Use dark workspace';mode.setAttribute('aria-label',mode.title);mode.setAttribute('aria-pressed',String(dark))}
 let night=false;try{night=localStorage.getItem('theme')==='dark'}catch{}theme(night)
 function syncTheme(){const embedded=document.querySelector('#hk-tool-frame')?.contentDocument;if(embedded?.querySelector('#help')&&embedded.body.classList.contains('dark')!==doc.classList.contains('hk-night'))embedded.querySelector('#theme')?.click()}
 mode.onclick=()=>{const dark=!doc.classList.contains('hk-night');theme(dark);syncTheme();try{localStorage.setItem('theme',dark?'dark':'')}catch{}}
