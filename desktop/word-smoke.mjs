@@ -12,6 +12,10 @@ for(const [i,row] of [['Product ID','Item','Qty'],['0007','Pencil','21'],['0019'
 }
 for(const x of [44,221,366,455])a.drawLine({start:{x,y:635},end:{x,y:539},thickness:.5})
 for(const y of [635,611,587,563,539])a.drawLine({start:{x:44,y},end:{x:455,y},thickness:.5})
+// A second borderless table with a sparse heading and long run touching the next column.
+const xs=[48,143,285,430]
+const rows=[['Group','Overview'],['01','Short','X','A'],['02','Short','Y','B'],['03','W'.repeat(12),'Z','C'],['04','Short','R','D'],['05','Short','S','E'],['','Continuation']]
+rows.forEach((r,i)=>r.forEach((v,k)=>a.drawText(v,{x:i===3&&k===2?278:xs[k],y:450-i*16.5+(i===6?5.4:0),font:regular,size:11})))
 const b=doc.addPage([420,595]);b.setRotation(degrees(90))
 b.drawText('Second page',{x:150,y:50,font:bold,size:18,rotate:degrees(90)})
 const rasterDoc=await PDFDocument.create(), art=rasterDoc.addPage([240,320])
@@ -20,9 +24,9 @@ const invoice=await wrap(doc,'synthetic-invoice.pdf')
 art.drawImage(await rasterDoc.embedPng(Buffer.from(png,'base64')),{x:0,y:0,width:240,height:320});const scan=await wrap(rasterDoc,'synthetic-scan.pdf');
   await page.locator('#file').setInputFiles(invoice)
   await page.locator('[name=fmt][value=docx]').check()
-  const mode=page.locator('#word-mode')
-  if(batch){await mode.selectOption('appearance');await page.locator('#file').setInputFiles(scan);await page.locator('#run').click();await page.locator('#all:visible').waitFor();const archive=unzipSync(await exported(()=>page.locator('#all').click(),'.zip'));assert.equal(Object.keys(archive).filter(n=>n.endsWith('.docx')).length,2);for(const n of Object.keys(archive))assert(unzipSync(archive[n])['word/document.xml']);console.log('PASS real two-DOCX batch archive');return;}
-  assert.equal(await mode.inputValue(),'editable')
+  const mode=page.locator('#word-appearance')
+  if(batch){await mode.check();await page.locator('#file').setInputFiles(scan);await page.locator('#run').click();await page.locator('#all:visible').waitFor();const archive=unzipSync(await exported(()=>page.locator('#all').click(),'.zip'));assert.equal(Object.keys(archive).filter(n=>n.endsWith('.docx')).length,2);for(const n of Object.keys(archive))assert(unzipSync(archive[n])['word/document.xml']);console.log('PASS real two-DOCX batch archive');return;}
+  assert.ok(await page.locator('#word-editable').isChecked());assert(await mode.isVisible());assert(await page.evaluate(()=>document.documentElement.classList.contains('dark')));assert.equal(await page.locator('select#word-mode').count(),0)
   async function convert(expected,asset){
    await page.locator('#run').click();await page.locator('#download:visible').waitFor();const bytes=await exported(()=>page.locator('#download').click(),'.docx');
    const files=unzipSync(bytes),xml=strFromU8(files['word/document.xml'])
@@ -45,7 +49,8 @@ art.drawImage(await rasterDoc.embedPng(Buffer.from(png,'base64')),{x:0,y:0,width
   assert.ok(info.runs.some(r=>r.bold&&r.sz>=48&&r.text.includes('Quarterly')),'heading must be large and bold')
   assert.ok(info.runs.some(r=>r.italic&&r.text.includes('synthetic')),'italic body style')
   assert.ok(info.tables.some(t=>t.some(row=>row.join('|')==='0007|Pencil|21')&&t.some(row=>row.join('|')==='0021|Folder|13')),'real editable table cells')
-  await mode.selectOption('appearance');assert.equal(await page.locator('#result').isVisible(),false)
+  assert.ok(info.tables.some(t=>t.length===6&&t.some(row=>row[0]==='03'&&row[2]==='Z')&&t.some(row=>row[0]==='05'&&row[1].includes('Continuation'))),'long and sparse rows stay in one table');
+  await mode.check();assert.equal(await page.locator('#result').isVisible(),false)
   const visual=await convert('synthetic-invoice.docx','appearance')
   assert.deepEqual(visual.info.sizes,info.sizes);assert.equal(visual.info.pictures,2);assert.equal(visual.info.text.trim(),'')
   const media=Object.entries(visual.files).filter(([k])=>k.startsWith('word/media/'));assert.equal(media.length,2)
