@@ -10,7 +10,7 @@ import { PDFDocument,rgb } from 'pdf-lib';
 if (process.platform !== 'win32' || !process.argv[2]) throw Error('Provide the built Windows application executable.');
 const exe = await fs.realpath(process.argv[2]);
 assert(/\.exe$/i.test(exe) && !/setup|install/i.test(path.basename(exe)), 'Use application EXE, not installer');
-const cases=['document-scanner','pdf-editor','merge-pdf-images','pdf-converter','reduce-pdf-size','hue-pdf'];const which=process.argv[3];if(!which){for(const id of cases){const r=spawnSync(process.execPath,[process.argv[1],exe,id],{stdio:'inherit'});if(r.status!==0)process.exit(r.status||1);}process.exit(0);}assert(cases.includes(which));
+const cases=['document-scanner','pdf-editor','merge-pdf-images','pdf-converter','reduce-pdf-size','hue-pdf','gallery'];const which=process.argv[3];if(!which){for(const id of cases){const r=spawnSync(process.execPath,[process.argv[1],exe,id],{stdio:'inherit'});if(r.status!==0)process.exit(r.status||1);}process.exit(0);}assert(cases.includes(which));
 const temp = await fs.mkdtemp(path.join(await fs.realpath(os.tmpdir()),'huekit-smoke-'));
 const profile = path.join(temp,'webview');
 const started=performance.now(); const child = spawn(exe, [], {windowsHide:true,env:{...process.env, WEBVIEW2_USER_DATA_FOLDER:profile,WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS:'--remote-debugging-address=127.0.0.1 --remote-debugging-port=0'},stdio:'ignore'});
@@ -50,6 +50,7 @@ try {
  ctx.on('request',req=>{if(/^https?:/.test(req.url()))observed.push(new URL(req.url()).origin);});
  await ctx.unroute('**/*');await ctx.route('**/*',r=>{const u=new URL(r.request().url());if(/^https?:$/.test(u.protocol)&&u.origin!==origin){blocked.push(u.origin);return r.abort();}return r.continue();});
  async function exported(action,ext,timeout=10000){const slot=dest;for(const n of await fs.readdir(slot))await fs.unlink(path.join(slot,n));const session=await ctx.newCDPSession(page);await session.send("Browser.setDownloadBehavior",{behavior:"allow",downloadPath:slot});await action();console.log("requested download",page.url());return until(async()=>{const name=(await fs.readdir(slot)).find(n=>n.toLowerCase().endsWith(ext));if(!name)return;return fs.readFile(path.join(slot,name));},'No '+ext+' downloaded',timeout).catch(async e=>{console.error('Export status:',await page.locator('#status,#message,#export-state').allTextContents().catch(()=>[]));throw e;});}
+ if(which==='gallery'){const {gallery}=await import('./gallery-smoke.mjs');await gallery({page,origin,cdp,exported});}
  const image={name:'page.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')};
  if(which==='document-scanner'){await page.locator('#ocr-enable').check();page.on('requestfailed',r=>console.warn('Failed local request:',r.url().slice(0,160),r.failure()?.errorText));
  const ocr=await Promise.race([exported(()=>page.locator('#save').click(),'.pdf',90000),page.waitForFunction(()=>/failed|could not/i.test(document.querySelector('#export-state')?.textContent||''),null,{timeout:92000}).then(async()=>{throw Error('Scanner: '+await page.locator('#export-state').innerText());})]);

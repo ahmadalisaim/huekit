@@ -28,3 +28,29 @@ html.hk-frame body>header,html.hk-frame .hub-return{display:none!important}
 @media(min-width:1450px){html.hk-frame{--rail:236px}}
 @media(max-width:1050px){html.hk-frame{--rail:66px}.hk-frame .hk-rail{padding:14px 7px}.hk-frame .hk-brand{margin:3px auto 23px}.hk-brand span,.hk-nav span,.hk-local span{display:none}.hk-frame .hk-nav{justify-content:center}.hk-frame .hk-section{font-size:0;height:1px;background:var(--hk-line);margin:14px 7px 8px}.hk-frame .hk-local{margin:auto auto 0}.hk-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media print{html.hk-frame body{padding:0!important}.hk-rail,.hk-top{display:none!important}}
+
+/* The web gallery intentionally breaks out of its narrow article. On desktop
+   the rail already occupies part of the window: size against the workbench,
+   not 100vw, and treat the queue itself as the responsive container. */
+html.hk-frame body.gallery-open main > section[aria-labelledby="queue-title"]{
+  left:auto;right:auto;transform:none;width:100%;max-width:100%;min-width:0;
+  box-sizing:border-box;container:hk-merge / inline-size;
+}
+html.hk-frame .gallery-open #pages-list{
+  --cols:2;--gutter:26px;
+  padding-inline:max(20px,calc(var(--gutter) / 2 + 11px));
+}
+@container hk-merge (min-width:530px){html.hk-frame .gallery-open #pages-list{--cols:3}}
+@container hk-merge (min-width:760px){html.hk-frame .gallery-open #pages-list{--cols:4}}
+@container hk-merge (min-width:990px){html.hk-frame .gallery-open #pages-list{--cols:5}}
+@container hk-merge (min-width:1220px){html.hk-frame .gallery-open #pages-list{--cols:6}}
+
+.hk-frame .hk-bar-left{display:flex;align-items:center;gap:12px;min-width:0}
+.hk-frame .hk-rail-toggle{width:32px;padding:5px}.hk-rail-toggle:disabled{opacity:.55;cursor:default}
+html.hk-frame.hk-collapsed{--rail:66px}
+.hk-frame.hk-collapsed .hk-rail{padding:14px 7px}
+.hk-frame.hk-collapsed .hk-brand{margin:3px auto 23px}
+.hk-frame.hk-collapsed :is(.hk-brand,.hk-nav,.hk-local)>span{display:none}
+.hk-frame.hk-collapsed .hk-nav{justify-content:center}
+.hk-frame.hk-collapsed .hk-section{font-size:0;height:1px;background:var(--hk-line);margin:14px 7px 8px}
+.hk-frame.hk-collapsed .hk-local{margin:auto auto 0}
