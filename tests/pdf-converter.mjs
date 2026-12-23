@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import path from 'node:path'
-import {chromium} from 'playwright'
+import {chromium,webkit} from 'playwright'
 import {PDFDocument,StandardFonts,rgb} from 'pdf-lib'
 import {unzipSync,strFromU8} from 'fflate'
 const home=new URL(process.argv[2]||'http://127.0.0.1:5173/')
@@ -14,9 +14,10 @@ for(let i=0;i<2;i++){const p=doc.addPage(i===0?[320,440]:[440,320]);let y=260
 const fixture={name:'Items.pdf',mimeType:'application/pdf',buffer:Buffer.from(await doc.save())}
 const blank=await PDFDocument.create();blank.addPage([180,120]).drawRectangle({x:10,y:15,width:40,height:30,color:rgb(.2,.3,.8)})
 const blankFile={name:'Drawing.pdf',mimeType:'application/pdf',buffer:Buffer.from(await blank.save())}
-const browser=await chromium.launch({channel:process.env.BROWSER_CHANNEL||'msedge'})
+const browser=process.env.CONVERTER_ENGINE==='webkit'?await webkit.launch():await chromium.launch({channel:process.env.BROWSER_CHANNEL||'msedge'})
 try{for(const width of [1280,390,320]){
  const page=await browser.newPage({viewport:{width,height:720}}),errors=[],external=[]
+ let downloadCount=0;page.on('download',()=>downloadCount++)
  page.setDefaultTimeout(25000)
  page.on('pageerror',e=>errors.push(e.message));page.on('request',r=>{if(/^https?:/.test(r.url())&&(new URL(r.url()).origin!==home.origin||r.method()!=='GET'))external.push([r.method(),r.url()])})
  await page.goto(home.href);await page.locator('#tool-search').fill('xlsx');await page.locator('#tool-grid').getByRole('link',{name:/PDF Converter/}).click()
@@ -28,12 +29,13 @@ try{for(const width of [1280,390,320]){
  async function result(ext,fileExt){
   await page.locator('[name=fmt][value='+ext+']').check()
   const run=page.locator('#run');assert.equal(await run.textContent(),'Convert PDF')
+  assert.equal(await page.locator('#result').isVisible(),false);const prior=downloadCount
   const before=await page.evaluate(()=>window.geom());await run.click()
   await page.waitForFunction(()=>!document.querySelector('#run').disabled)
-  assert.equal(await run.textContent(),'Download '+fileExt.toUpperCase(),await page.locator('#status').textContent())
+  assert.equal(await run.textContent(),'Convert PDF');assert.equal(await page.locator('#result').isVisible(),true,await page.locator('#status').textContent());assert.equal(downloadCount,prior)
   const state=await page.evaluate(()=>[window.converting,window.geom(),window.originalAction===document.querySelector('#run')]);assert.deepEqual(state,[['Converting\u2026','true',before],before,true])
-  assert.equal(await page.getByRole('link',{name:/Download/}).count(),0)
-  async function download(){const ready=page.waitForEvent('download');await run.click();const d=await ready;assert.equal(d.suggestedFilename().split('.').at(-1),fileExt);return new Uint8Array(await readFile(await d.path()))}
+  assert.equal(await page.getByRole('link',{name:'Download'}).count(),1);assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+  async function download(){const ready=page.waitForEvent('download');await page.locator('#download').click();const d=await ready;assert.equal(d.suggestedFilename().split('.').at(-1),fileExt);assert.equal(d.suggestedFilename(),await page.locator('#out-name').textContent());const bytes=new Uint8Array(await readFile(await d.path()));assert.equal(parseInt((await page.locator('#out-size').getAttribute('title')).replace(/[^0-9]/g,''),10),bytes.length);return bytes}
   const out=await download();if(ext==='txt')assert.deepEqual(await download(),out);return out
  }
  for(const ext of ['txt','xlsx','docx','pptx','jpg','png']){
@@ -57,9 +59,9 @@ try{for(const width of [1280,390,320]){
   if(ext==='xlsx'){const cells=strFromU8(files['xl/worksheets/sheet1.xml']);assert.match(cells,/<c r="A2" t="inlineStr"><is><t xml:space="preserve">0007/);assert.match(cells,/<c r="B2" t="inlineStr"><is><t xml:space="preserve">21/);assert.match(cells,/B4[^<]*><is><t[^>]*>277/);assert.match(cells,/A3[^<]*><is><t[^>]*>=1\+2/);assert.ok(!cells.includes('<f>'));assert.match(strFromU8(files['xl/worksheets/sheet2.xml']),/Final page/)}
   if(ext==='pptx'){const slides=Object.keys(files).filter(k=>/^ppt\/slides\/slide\d+\.xml$/.test(k));assert.equal(slides.length,2);for(const k of slides)assert.match(strFromU8(files[k]),/<p:pic>/);assert.equal(Object.keys(files).filter(k=>/^ppt\/media\/.*\.(jpe?g)$/i.test(k)).length,2)}
  }
- await page.locator('#file').setInputFiles(blankFile)
- for(const ext of ['txt','docx','xlsx']){await page.locator('[name=fmt][value='+ext+']').check();await page.locator('#run').click();await page.getByText(/No selectable text found/).waitFor();assert.equal(await page.locator('#run').textContent(),'Convert PDF')}
+ await page.locator('#file').setInputFiles(blankFile);assert.equal(await page.locator('#result').isVisible(),false)
+ for(const ext of ['txt','docx','xlsx']){await page.locator('[name=fmt][value='+ext+']').check();await page.locator('#run').click();await page.getByText(/No selectable text found/).waitFor();await page.waitForFunction(()=>!document.querySelector('#run').disabled);assert.equal(await page.locator('#run').textContent(),'Convert PDF')}
  const jpg=await result('jpg','jpg');assert.deepEqual(Array.from(jpg.slice(0,3)),[255,216,255])
- await page.locator('#file').setInputFiles({name:'invalid.pdf',mimeType:'application/pdf',buffer:Buffer.from('not a PDF')});await page.locator('#run').click();await page.getByText(/Could not convert/).waitFor()
+ await page.locator('#file').setInputFiles({name:'invalid.pdf',mimeType:'application/pdf',buffer:Buffer.from('not a PDF')});await page.locator('#run').click();await page.getByText(/Could not convert/).waitFor();assert.equal(await page.locator('#result').isVisible(),false)
  assert.deepEqual(errors,[]);assert.deepEqual(external,[]);await page.close();console.log(width+'px: all six downloads, OOXML relationships, text cells, page dimensions, image-only and invalid PDF handling passed.')
 }}finally{await browser.close()}
