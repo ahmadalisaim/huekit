@@ -35,7 +35,14 @@ export function createWorkspace({pageState, jump, move, pageView, render}) {
     thumbs.append(b);observer.observe(b)
    })
   }
-  for(const [i,b] of [...thumbs.children].entries())b.setAttribute('aria-current',String(i===index))
+  for(const [i,b] of [...thumbs.children].entries()){
+   const was=b.getAttribute('aria-current')==='true';b.setAttribute('aria-current',String(i===index))
+   if(i===index&&!was){
+    const mobile=matchMedia('(max-width:820px)').matches,port=mobile?thumbs:pagePanel,box=port.getBoundingClientRect(),r=b.getBoundingClientRect()
+    if(mobile){if(r.left<box.left+2||r.right>box.right-2)port.scrollLeft+=(r.left+r.right-box.left-box.right)/2}
+    else if(r.top<box.top)port.scrollTop+=r.top-box.top;else if(r.bottom>box.bottom)port.scrollTop+=r.bottom-box.bottom
+   }
+  }
  }
  async function drawThumbnail(button,row){
   const id=identity

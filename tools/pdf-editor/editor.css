@@ -35,3 +35,6 @@ header{display:flex;align-items:center;gap:4px}#file-tools{margin-left:auto}#fil
 #native-layer .native-hit{position:absolute;min-width:0;min-height:0;padding:0;border:0;border-radius:2px;background:rgba(95,75,180,.07);outline:1px dashed #7b66c8;cursor:text;pointer-events:auto}
 #native-layer .native-hit:hover,#native-layer .native-hit:focus-visible{outline:2px solid #6b50b8;background:rgba(95,75,180,.14)}
 #native-input{position:absolute;z-index:1;pointer-events:auto;box-sizing:border-box;border:2px solid #6751b8;border-radius:3px;background:white;color:#1b172a;padding:1px 3px;line-height:1.2}
+.follow-pages{display:inline-flex;align-items:center;gap:4px;font-size:12px;cursor:pointer}.follow-pages input{accent-color:#6850ba}
+.scroll.following{height:76vh;overflow-anchor:none;scrollbar-gutter:stable}.page-stack{display:grid;justify-items:safe center;gap:12px;min-width:100%;width:max-content}.page-stack:empty{display:none}.page-slot{position:relative;background:white;box-shadow:0 2px 6px #0002;overflow:hidden}.page-slot>canvas{width:100%;height:100%}.page-slot #sheet{margin:0;box-shadow:none}.following #marks:not(.placing){touch-action:pan-x pan-y}.following #marks.has-selection{touch-action:none}
+@media(max-width:720px){.scroll.following{height:70vh}}

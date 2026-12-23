@@ -1,3 +1,4 @@
+import { continuousView } from './continuous.js'
 import '@fontsource-variable/manrope'
 import { nativeEditor } from './native-ui.js'
 import { createWorkspace } from './workspace.js'
@@ -43,10 +44,10 @@ function art(c,m){const {x,y}=m;let {w,h}=m;c.save();c.translate(x,y);let w0=w,h
  else if(m.kind==='image'){const img=pics.get(m.pic);if(img)c.drawImage(img,0,0,w,h)}
  else {c.scale(w/m.baseW,h/m.baseH);c.font=m.font;c.textBaseline='top';c.fillText(m.text,2,1)}
  c.restore()}
-function paint(){if(!vp)return;const c=ctx('marks'),can=$('marks');c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,can.width,can.height);c.setTransform(can.width/vp.width,0,0,can.height/vp.height,0,0);current().filter(m=>m.id!==inline?.old?.id).forEach(m=>art(c,m));if(region){const d=regionBox(region);art(c,{...d,kind:region.kind,color:color.value})}const m=chosen();if(m&&m.page===active()?.id){c.strokeStyle='#6652be';c.lineWidth=1.5/k;c.setLineDash([4/k,3/k]);c.strokeRect(m.x,m.y,m.w,m.h);c.setLineDash([]);c.fillStyle='#59469b';c.fillRect(m.x+m.w-5/k,m.y+m.h-5/k,10/k,10/k)}controls();positionTools()}
+function paint(){if(!vp)return;$('marks').classList.toggle('has-selection',!!chosen());const c=ctx('marks'),can=$('marks');c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,can.width,can.height);c.setTransform(can.width/vp.width,0,0,can.height/vp.height,0,0);current().filter(m=>m.id!==inline?.old?.id).forEach(m=>art(c,m));if(region){const d=regionBox(region);art(c,{...d,kind:region.kind,color:color.value})}const m=chosen();if(m&&m.page===active()?.id){c.strokeStyle='#6652be';c.lineWidth=1.5/k;c.setLineDash([4/k,3/k]);c.strokeRect(m.x,m.y,m.w,m.h);c.setLineDash([]);c.fillStyle='#59469b';c.fillRect(m.x+m.w-5/k,m.y+m.h-5/k,10/k,10/k)}controls();positionTools()}
 async function pageView(row){if(!row.index&&!blankDoc){const d=await PDFDocument.create();d.addPage([612,792]);blankDoc=await pdf.getDocument({data:await d.save()}).promise}const p=await (row.index?doc:blankDoc).getPage(row.index||1);return {p,rotation:(p.rotate+row.angle)%360}}
-async function render(scrollMatch=false){if(!doc){workspace.sync();return;}const seq=++renderId;if(job){job.cancel();try{await job.promise}catch{}}
- const {p,rotation}=await pageView(active());if(seq!==renderId)return;vp=p.getViewport({scale:1,rotation});const room=$('sheet').parentElement.clientWidth-(innerWidth<=720?12:26)
+async function render(scrollMatch=false,follow=false){if(!doc){workspace.sync();return;}const seq=++renderId;if(job){job.cancel();try{await job.promise}catch{}}
+ if(seq!==renderId||!doc)return;const {p,rotation}=await pageView(active());if(seq!==renderId)return;vp=p.getViewport({scale:1,rotation});flow.sync(active(),vp,follow);const room=document.querySelector('.scroll').clientWidth-(innerWidth<=720?12:26)
  k=limit(room/vp.width,.08,1.45)*zoom;const factor=Math.min(2,devicePixelRatio||1,3000/(Math.max(vp.width,vp.height)*k));const view=p.getViewport({scale:k*factor,rotation});for(const id of ['page','marks']){const c=$(id);c.width=Math.max(1,Math.round(view.width));c.height=Math.max(1,Math.round(view.height));c.style.width=vp.width*k+'px';c.style.height=vp.height*k+'px'}
  $('counter').textContent=num+' / '+pages.length;$('scale').textContent=Math.round(zoom*100)+'%';paint();job=p.render({canvasContext:ctx('page'),viewport:view});try{await job.promise}catch(e){if(e.name!=='RenderingCancelledException')say('Page preview failed: '+e.message)}if(seq===renderId){renderedPage=p;workspace.sync(scrollMatch===true);if(mode==='native')native.refresh()}}
 async function openFile(f){if(!f||opening||exporting)return;if(f.size>100*1024*1024){say('Choose a PDF under 100 MB.');return}if((marks.length||bytes!==originalBytes)&&!confirm('Discard the current marks and open another PDF?'))return
@@ -190,7 +191,7 @@ $('close-file').onclick=async()=>{
  if(!doc||opening||exporting)return
  if((marks.length||bytes!==originalBytes)&&!confirm('Discard the changes and close this PDF?'))return
  closeTextMenu();if(inline)inline.finish(true);arm(null);renderId++;if(job)job.cancel()
- const old=docTask;docTask=null;doc=null;job=null;native.reset();bytes=originalBytes=null;renderedPage=null;vp=null;marks=[];pages=[];pics.clear();past=[];future=[];pending=null;selected=null
+ flow.reset();const old=docTask;docTask=null;doc=null;job=null;native.reset();bytes=originalBytes=null;renderedPage=null;vp=null;marks=[];pages=[];pics.clear();past=[];future=[];pending=null;selected=null
  $('studio').hidden=true;$('landing').hidden=false;$('file').focus();$('counter').textContent='– / –';$('scale').textContent='100%';say('');controls();workspace.sync();positionTools()
  if(old)await old.destroy()
 }
@@ -226,7 +227,7 @@ const workspace=createWorkspace({
  jump(id,scroll=false){
   const next=pages.findIndex(row=>row.id===id)+1
   if(next<1)return
-  num=next;selected=null;arm(null);render(scroll)
+  flow.jump();num=next;selected=null;arm(null);render(scroll)
  },
  move(id,index){
   const from=pages.findIndex(row=>row.id===id)
@@ -239,6 +240,14 @@ const workspace=createWorkspace({
  },
  pageView,render
 })
+const rootScroll=document.querySelector('.scroll')
+const followBox=$('follow-pages')
+const flow=continuousView({root:rootScroll,sheet:$('sheet'),model:()=>({on:followBox.checked,rows:pages,doc,zoom}),view:pageView,
+ locked:()=>opening||exporting||!!(gesture||inline||region||$('native-input')),
+ activate(i){if(!pages[i]||num===i+1)return;num=i+1;selected=null;renderedPage=null;native.clear();render(false,true)},
+ drawMarks(c,id){for(const m of marks)if(m.page===id)art(c,m)}
+})
+followBox.onchange=()=>{flow.jump();rootScroll.classList.toggle('following',followBox.checked);render()}
 function positionTools(){
  const popup=$('object-tools'),m=chosen(),style=$('style-tools')
  const show=!!(vp&&doc&&m&&m.page===active()?.id&&!mode&&!inline&&!opening&&!exporting)
@@ -247,7 +256,7 @@ function positionTools(){
  popup.hidden=!show
  if(!show){displayedStyle=null;return}
  if(displayedStyle!==m.id){displayedStyle=m.id;if(m.color)$('color').value=m.color;if(m.font)$('size').value=parseFloat(m.font.replace(/^italic /,''))}
- const page=$('marks').getBoundingClientRect(),scroll=$('sheet').parentElement.getBoundingClientRect()
+ const page=$('marks').getBoundingClientRect(),scroll=document.querySelector('.scroll').getBoundingClientRect()
  const l=page.left+m.x*k,t=page.top+m.y*k,b=t+m.h*k
  if(l+m.w*k<scroll.left||l>scroll.right||b<Math.max(scroll.top,0)||t>Math.min(scroll.bottom,innerHeight)){popup.hidden=true;return}
  const left=limit(l,6,innerWidth-popup.offsetWidth-6),above=t-popup.offsetHeight-8
