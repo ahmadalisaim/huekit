@@ -22,7 +22,7 @@ for(const width of [1280,390,320]){
  assert.notEqual(await page.locator('#polygon').getAttribute('points'),'0,0 100,0 100,100 0,100')
  await page.getByRole('button',{name:'Rotate 90°'}).click();await page.locator('#filter').selectOption('contrast');await page.getByRole('heading',{name:/Scan preview/}).waitFor()
  await page.getByRole('button',{name:'Move later'}).click();await page.getByRole('button',{name:'Page 2',exact:true}).waitFor()
- await page.getByRole('button',{name:'Open camera'}).click();await page.waitForFunction(()=>!document.querySelector('#capture').disabled)
+ await page.getByRole('button',{name:'Scan next page'}).click();await page.waitForFunction(()=>!document.querySelector('#capture').disabled)
  await page.evaluate(()=>{window.testTrack=document.querySelector('#video').srcObject.getVideoTracks()[0]})
  await page.getByRole('button',{name:'Capture page'}).click();await page.waitForFunction(()=>document.querySelector('#status').textContent.startsWith('Page captured'))
  assert.equal(await page.evaluate(()=>window.testTrack.readyState),'ended');assert.equal(await page.locator('#count').textContent(),'3 pages')
@@ -34,7 +34,7 @@ for(const width of [1280,390,320]){
  }
  assert.ok(colors[0].rgb[0]>colors[0].rgb[1]*2);assert.equal(colors[0].h,800);assert.ok(colors[1].h>colors[1].w&&colors[1].h>=1000);assert.ok(Math.max(...colors[1].rgb)-Math.min(...colors[1].rgb)<3);assert.ok(colors[2].w>0)
  await page.getByRole('button',{name:'Delete page'}).click();await page.waitForFunction(()=>document.querySelector('#count').textContent==='2 pages')
- await page.evaluate(()=>{navigator.mediaDevices.getUserMedia=async()=>{throw new DOMException('Denied','NotAllowedError')}});await page.getByRole('button',{name:'Open camera'}).click();await page.getByRole('status').filter({hasText:'was not allowed'}).waitFor()
+ await page.evaluate(()=>{navigator.mediaDevices.getUserMedia=async()=>{throw new DOMException('Denied','NotAllowedError')}});await page.getByRole('button',{name:'Scan next page'}).click();await page.getByRole('status').filter({hasText:'was not allowed'}).waitFor()
  assert.ok(await page.getByRole('button',{name:'Add images'}).isEnabled());assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
  assert.deepEqual(errors,[]);assert.deepEqual(foreign,[]);console.log('Scanner '+width+'px: catalog, permission fallback, camera capture/stop, four corners, cleanup, reorder/delete and parsed 3-page image PDF passed')
  }finally{await ctx.close()}
