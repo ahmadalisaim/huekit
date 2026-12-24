@@ -66,16 +66,17 @@ try{
   await page.goto(new URL('tools/pdf-converter/',home).href)
   await page.waitForFunction(()=>document.querySelector('#file')&&!document.querySelector('#file').disabled)
   await page.locator('#file').setInputFiles(invoice)
-  await page.locator('[name=fmt][value=docx]').check()
+  assert.ok(await page.locator('[name=fmt][value=docx]').isChecked())
+  const options=async()=>{if(!await page.locator('#settings-panel').isVisible())await page.locator('#settings-toggle').click()};const close=async()=>page.keyboard.press('Escape');const remove=async name=>{await page.locator('#files-toggle').click();await page.getByRole('button',{name:'Remove '+name,exact:true}).click();await close()}
   const mode=page.locator('#word-appearance')
   assert.ok(await page.locator('#word-editable').isChecked())
   async function convert(expected,asset){
    const prior=downloads
    await page.locator('#run').click()
    await page.waitForFunction(()=>!document.querySelector('#run').disabled)
-   assert.equal(await page.locator('#result').isVisible(),true,await page.locator('#status').textContent())
+   assert.equal(await page.locator('#preview-download').isVisible(),true,await page.locator('#status').textContent())
    assert.equal(downloads,prior)
-   const ready=page.waitForEvent('download');await page.locator('#download').click();const dl=await ready;assert.equal(dl.suggestedFilename(),expected)
+   const ready=page.waitForEvent('download');await page.locator('#preview-download').click();const dl=await ready;assert.equal(dl.suggestedFilename(),expected)
    const bytes=await readFile(await dl.path())
    if(process.env.WORD_ARTIFACTS&&width===1280){await mkdir(process.env.WORD_ARTIFACTS,{recursive:true});await writeFile(path.join(process.env.WORD_ARTIFACTS,asset+'.docx'),bytes)}
    const files=unzipSync(bytes),xml=strFromU8(files['word/document.xml'])
@@ -92,7 +93,7 @@ try{
      tables:all(d,'tbl').map(t=>all(t,'tr').map(r=>all(r,'tc').map(c=>all(c,'t').map(n=>n.textContent).join('')))),
      pictures:all(d,'blip').length}
    },xml)
-   assert.ok(!info.error);if(width<820&&!(await page.locator('#settings-panel').isVisible()))await page.locator('#settings-toggle').click();return {files,info}
+   assert.ok(!info.error);await options();return {files,info}
   }
   let {info}=await convert('synthetic-invoice.docx','editable')
   assert.deepEqual(info.sizes,[[12240,15840],[11900,8400]])
@@ -103,22 +104,22 @@ try{
   assert.ok(info.tables.some(t=>t.length===6&&t.some(row=>row[0]==='03'&&row[2]==='Z')&&t.some(row=>row[0]==='05'&&row[1].includes('Continuation'))),'long and sparse rows stay in one table');
   assert.equal(info.pictures,2,'isolated native PDF pictures recovered on both page orientations');assert.equal(info.grids.length,2);for(const borders of info.grids){assert.deepEqual(borders.map(b=>b[0]),['top','left','bottom','right','insideH','insideV']);assert.ok(borders.every(b=>b[1]==='single'&&Number(b[2])>=4&&b[3]!=='FFFFFF'))}
   assert.ok(info.widths.every(cols=>cols.length>=3&&cols.every(w=>w>0)),'explicit native grid geometry');
-  await mode.focus();await mode.press('Space');assert.ok(await mode.isChecked());assert.equal(await page.locator('#result').isVisible(),false)
+  await mode.focus();await mode.press('Space');assert.ok(await mode.isChecked());await close();assert.equal(await page.locator('#preview-download').isVisible(),false)
   const visual=await convert('synthetic-invoice.docx','appearance')
   assert.deepEqual(visual.info.sizes,info.sizes);assert.equal(visual.info.pictures,2);assert.equal(visual.info.text.trim(),'')
   const media=Object.entries(visual.files).filter(([k])=>k.startsWith('word/media/'));assert.equal(media.length,2)
   for(const [i,[,v]] of media.entries()){
    const [w,h]=await page.evaluate(async data=>{const img=await createImageBitmap(new Blob([Uint8Array.from(data)]));const s=[img.width,img.height];img.close();return s},Array.from(v));assert.equal(w>h,i===1)
   }
-  await page.getByRole('button',{name:'Remove synthetic-invoice.pdf',exact:true}).click()
-  await page.locator('#file').setInputFiles(illustrated);await page.locator('#word-editable').check()
+  await close();await remove('synthetic-invoice.pdf')
+  await page.locator('#file').setInputFiles(illustrated);await options();await page.locator('#word-editable').check();await close()
   const formOut=await convert('synthetic-form.docx','illustrated')
   assert.deepEqual(formOut.info.tables.map(t=>t.map(r=>r.map(c=>c.trim()))),[values.map(r=>r.map(c=>c.join('')))], 'two actual rows, all eight native cells, no wrapped text lost')
   assert.equal(formOut.info.pictures,2)
   assert.equal(formOut.info.grids[0].filter(b=>b[1]==='single').length,6)
   assert.ok(formOut.info.widths[0].every((v,i)=>Math.abs(v/20-(bx[i+1]-bx[i]))<2),'source column widths')
-  await page.getByRole('button',{name:'Remove synthetic-form.pdf',exact:true}).click()
-  await page.locator('#file').setInputFiles(scan);await mode.check()
+  await close();await remove('synthetic-form.pdf')
+  await page.locator('#file').setInputFiles(scan);await options();await mode.check();await close()
   const scanOut=await convert('synthetic-scan.docx','scan');assert.equal(scanOut.info.pictures,1);assert.equal(scanOut.info.text.trim(),'')
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'no horizontal overflow')
   assert.deepEqual(errors,[]);assert.deepEqual(external,[]);await page.close()

@@ -19,23 +19,28 @@ try{for(const width of [1280,390,320]){
  const page=await browser.newPage({viewport:{width,height:720}}),errors=[],external=[]
  let downloadCount=0;page.on('download',()=>downloadCount++)
  page.setDefaultTimeout(25000)
- page.on('pageerror',e=>errors.push(e.message));page.on('request',r=>{if(/^https?:/.test(r.url())&&(new URL(r.url()).origin!==home.origin||r.method()!=='GET'))external.push([r.method(),r.url()])})
+ page.on('pageerror',e=>errors.push(e.stack||e.message));page.on('request',r=>{if(/^https?:/.test(r.url())&&(new URL(r.url()).origin!==home.origin||r.method()!=='GET'))external.push([r.method(),r.url()])})
  await page.goto(home.href);await page.locator('#tool-search').fill('xlsx');await page.locator('#tool-grid').getByRole('link',{name:/PDF Converter/}).click()
  assert.equal(await page.title(),'PDF Converter | HueKit');assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
  await page.waitForFunction(()=>!document.querySelector('#file').disabled)
  assert.equal(await page.locator('#run').isDisabled(),true)
  await page.locator('#file').setInputFiles(fixture)
- await page.evaluate(()=>{window.originalAction=document.querySelector('#run');window.geom=()=>{const r=window.originalAction.getBoundingClientRect();return [r.x+scrollX,r.y+scrollY,r.width,r.height].map(Math.round)};document.addEventListener('click',e=>{if(e.target===window.originalAction&&window.originalAction.disabled)window.converting=[window.originalAction.textContent,window.originalAction.getAttribute('aria-busy'),window.geom()]})})
+ const pop=async(panel,toggle)=>{if(!await page.locator(panel).isVisible())await page.locator(toggle).click()}
+ const files=()=>pop('#queue-panel','#files-toggle')
+ const close=async()=>{await page.keyboard.press('Escape')}
+ const format=async ext=>{await pop('#format-panel','#format-toggle');await page.locator('[name=fmt][value='+ext+']').check();await close()}
+ const remove=async filename=>{await files();await page.getByRole('button',{name:'Remove '+filename,exact:true}).click();await close()}
+ const ready=()=>page.locator('#preview-download')
  async function result(ext,fileExt){
-  await page.locator('[name=fmt][value='+ext+']').check()
-  const run=page.locator('#run');assert.equal(await run.textContent(),'Convert PDF')
-  assert.equal(await page.locator('#result').isVisible(),false);const prior=downloadCount
-  const before=await page.evaluate(()=>window.geom());await run.click()
-  await page.waitForFunction(()=>!document.querySelector('#run').disabled)
-  assert.equal(await run.textContent(),'Convert PDF');assert.equal(await page.locator('#result').isVisible(),true,await page.locator('#status').textContent());assert.equal(downloadCount,prior)
-  if(width<820){assert.equal(await page.locator('#settings-panel').isVisible(),false);await page.locator('#settings-toggle').click()}const state=await page.evaluate(()=>[window.converting,window.geom(),window.originalAction===document.querySelector('#run')]);assert.deepEqual(state,[['Converting\u2026','true',before],before,true])
-  assert.equal(await page.locator('#result .download-link').count(),1);assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
-  async function download(){const ready=page.waitForEvent('download');await page.locator('#download').click();const d=await ready;assert.equal(d.suggestedFilename().split('.').at(-1),fileExt);assert.equal(d.suggestedFilename(),await page.locator('#out-name').textContent());const bytes=new Uint8Array(await readFile(await d.path()));assert.equal(parseInt((await page.locator('#out-size').getAttribute('title')).replace(/[^0-9]/g,''),10),bytes.length);return bytes}
+  await format(ext)
+  const run=page.locator('#run');assert.ok(await run.isVisible())
+  assert.equal(await ready().isVisible(),false);const prior=downloadCount
+  await run.click()
+  await page.waitForFunction(()=>!document.querySelector('#run').disabled || document.body.dataset.state==='result')
+  await ready().waitFor({state:'visible'})
+  assert.equal(downloadCount,prior)
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+  async function download(){const event=page.waitForEvent('download');await ready().click();const d=await event;assert.equal(d.suggestedFilename().split('.').at(-1),fileExt);assert.equal(d.suggestedFilename(),await ready().getAttribute('download'));return new Uint8Array(await readFile(await d.path()))}
   const out=await download();if(ext==='txt')assert.deepEqual(await download(),out);return out
  }
  for(const ext of ['txt','xlsx','docx','pptx','jpg','png']){
@@ -59,22 +64,22 @@ try{for(const width of [1280,390,320]){
   if(ext==='xlsx'){const cells=strFromU8(files['xl/worksheets/sheet1.xml']);assert.match(cells,/<c r="A2" t="inlineStr"><is><t xml:space="preserve">0007/);assert.match(cells,/<c r="B2" t="inlineStr"><is><t xml:space="preserve">21/);assert.match(cells,/B4[^<]*><is><t[^>]*>277/);assert.match(cells,/A3[^<]*><is><t[^>]*>=1\+2/);assert.ok(!cells.includes('<f>'));assert.match(strFromU8(files['xl/worksheets/sheet2.xml']),/Final page/)}
   if(ext==='pptx'){const slides=Object.keys(files).filter(k=>/^ppt\/slides\/slide\d+\.xml$/.test(k));assert.equal(slides.length,2);for(const k of slides)assert.match(strFromU8(files[k]),/<p:pic>/);assert.equal(Object.keys(files).filter(k=>/^ppt\/media\/.*\.(jpe?g)$/i.test(k)).length,2)}
  }
- await page.getByRole('button',{name:'Remove Items.pdf',exact:true}).click();await page.locator('#file').setInputFiles(blankFile);assert.equal(await page.locator('#result').isVisible(),false)
- for(const ext of ['txt','docx','xlsx']){await page.locator('[name=fmt][value='+ext+']').check();await page.locator('#run').click();await page.getByText(/No selectable text found/).waitFor();await page.waitForFunction(()=>!document.querySelector('#run').disabled);assert.equal(await page.locator('#run').textContent(),'Convert PDF')}
+ await remove('Items.pdf');await page.locator('#file').setInputFiles(blankFile);assert.equal(await ready().isVisible(),false)
+ for(const ext of ['txt','docx','xlsx']){await format(ext);await page.locator('#run').click();await page.locator('#status').filter({hasText:/No selectable text found/}).waitFor();await page.waitForFunction(()=>!document.querySelector('#run').disabled);assert.ok(await page.locator('#run').isVisible())}
  const jpg=await result('jpg','jpg');assert.deepEqual(Array.from(jpg.slice(0,3)),[255,216,255])
- await page.getByRole('button',{name:'Remove Drawing.pdf',exact:true}).click();await page.locator('#file').setInputFiles({name:'invalid.pdf',mimeType:'application/pdf',buffer:Buffer.from('not a PDF')});await page.locator('#run').click();await page.getByText(/Could not convert/).waitFor();assert.equal(await page.locator('#result').isVisible(),false)
+ await remove('Drawing.pdf');await page.locator('#file').setInputFiles({name:'invalid.pdf',mimeType:'application/pdf',buffer:Buffer.from('not a PDF')});await page.locator('#run').click();await page.locator('#status').filter({hasText:/Could not convert/}).waitFor();assert.equal(await ready().isVisible(),false)
  // Multi-file path: append and remove, duplicate names, healthy files survive failures.
- await page.getByRole('button',{name:'Remove invalid.pdf',exact:true}).click()
+ await remove('invalid.pdf')
  await page.locator('#file').setInputFiles([fixture,blankFile]);await page.locator('#file').setInputFiles([fixture,{name:'invalid.pdf',mimeType:'application/pdf',buffer:Buffer.from('bad')}])
- assert.equal(await page.locator('#files li').count(),4);assert.equal(await page.locator('#run').textContent(),'Convert 4 PDFs')
+ assert.equal(await page.locator('#files li').count(),4)
  for(const ext of ['txt','xlsx','docx','pptx','jpg','png']){
-  await page.locator('[name=fmt][value='+ext+']').check()
-  assert.equal(await page.locator('#result').isVisible(),false);const prior=downloadCount
+  await format(ext)
+  assert.equal(await ready().isVisible(),false);const prior=downloadCount
   await page.locator('#run').click();await page.waitForFunction(()=>!document.querySelector('#run').disabled)
-  if(width<820&&!(await page.locator('#settings-panel').isVisible()))await page.locator('#settings-toggle').click();const n=['txt','xlsx','docx'].includes(ext)?2:3
-  assert.equal(await page.locator('.result-row').count(),n)
+  await files();const n=['txt','xlsx','docx'].includes(ext)?2:3
+  assert.equal(await page.locator('#files .download-link').count(),n)
   assert.equal(await page.locator('#all').isVisible(),true);assert.equal(downloadCount,prior)
-  const names=await page.locator('.result-row strong').allTextContents();assert.equal(new Set(names).size,n);assert.ok(names.some(x=>x.startsWith('Items (2)')))
+  const names=await page.locator('#files .download-link').evaluateAll(links=>links.map(a=>a.download));assert.equal(new Set(names).size,n);assert.ok(names.some(x=>x.startsWith('Items (2)')))
   assert.match(await page.locator('#files li').last().textContent(),/Could not convert/);if(n===2)assert.match(await page.locator('#files li').nth(1).textContent(),/No selectable text/)
   const save=async link=>{const wait=page.waitForEvent('download');await link.click();const d=await wait;return new Uint8Array(await readFile(await d.path()))}
   const packed=await save(page.locator('#all')),all=unzipSync(packed)
@@ -87,12 +92,12 @@ try{for(const width of [1280,390,320]){
   }
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
  }
- await page.getByRole('button',{name:'Remove invalid.pdf',exact:true}).click();assert.equal(await page.locator('#result').isVisible(),false);assert.equal(await page.locator('#all').getAttribute('href'),null)
+ await remove('invalid.pdf');assert.equal(await ready().isVisible(),false);assert.equal(await page.locator('#all').getAttribute('href'),null)
  if(width===1280){
   await page.locator('#file').setInputFiles(Array.from({length:18},(_,i)=>({...fixture,name:'sample-'+i+'.pdf'})))
   assert.equal(await page.locator('#files li').count(),20);assert.match(await page.locator('#status').textContent(),/20-file limit/)
   await page.evaluate(()=>{document.querySelector('#run').click();document.querySelector('#cancel').click()})
-  await page.waitForFunction(()=>!document.querySelector('#run').disabled);assert.match(await page.locator('#status').textContent(),/Stopped/);assert.equal(await page.locator('#result').isVisible(),false)
+  await page.waitForFunction(()=>!document.querySelector('#run').disabled);assert.match(await page.locator('#status').textContent(),/Stopped/);assert.equal(await ready().isVisible(),false)
  }
  assert.deepEqual(errors,[]);assert.deepEqual(external,[]);await page.close();console.log(width+'px: all six downloads, OOXML relationships, text cells, page dimensions, image-only and invalid PDF handling passed.')
 }}finally{await browser.close()}
