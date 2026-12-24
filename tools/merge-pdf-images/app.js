@@ -1,3 +1,4 @@
+import {registerWorkflowReceiver} from '../../shared/workflow.js'
 import { PDFDocument, PDFName, PDFDict } from 'pdf-lib'
 const $ = id => document.getElementById(id)
 import { renderPageView } from './page-view.js'
@@ -24,7 +25,7 @@ function move(id, offset) {
   rest.splice(at,0,...group);order.splice(0,order.length,...rest);syncFiles();render()
   $('status').textContent='Moved '+group[0].e.file.name+' to position '+(entries.indexOf(group[0].e)+1)+'.'
 }
-function render(){
+function render(){document.body.dataset.desktopBusy=String(busy);
   $('files').disabled=busy; $('merge').disabled=busy||!entries.length
   if(!entries.length)view='files'
   $('view-switch').hidden=!entries.length;$('order-tip').hidden=!entries.length
@@ -93,6 +94,7 @@ async function addImage(doc,file){
     p.drawImage(photo,{...fit,x:(w-fit.width)/2,y:(h-fit.height)/2})
   }finally{img.release();if(canvas)canvas.width=canvas.height=1}
 }
+registerWorkflowReceiver('merge-pdf-images',()=>!entries.length&&!busy,async file=>{await add([file]);return entries.length===1&&entries[0].file===file})
 $('files').onchange=e=>{const files=Array.from(e.target.files);e.target.value='';add(files)}
 const drop=$('drop')
 drop.ondragover=e=>{if(e.dataTransfer.types.includes('Files')){e.preventDefault();drop.classList.add('over')}}

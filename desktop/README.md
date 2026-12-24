@@ -10,6 +10,12 @@ Download the x64 setup EXE from **Releases**. The NSIS installer installs for th
 
 Use the desktop workbench, not a web landing page: its permanent left rail groups the tools by task, the dashboard has a searchable tool library, and the compact top bar shows the current tool and workspace theme. Use the sidebar button at the left of the top bar to collapse it to icons on wider displays. Your choice is remembered across tools and restarts. Narrow windows automatically use the icon rail. Press **Ctrl+K** anywhere to switch tools. The rail, dashboard, theme, and command palette remain mounted while the selected tool opens in its own local pane. Export before switching; an imported file triggers a leave warning. Closing the pane releases its camera tracks, document and workers. Use the normal file chooser or drag supported files into the app. Download is always user-initiated. PDF data is handled locally with the same editing and format limitations as the web tools. Windows print dialogs, camera selection, and download behavior depend on the installed WebView2 Runtime and OS settings.
 
+## Workbench shortcuts and file drops
+
+Drop PDFs or images from Windows Explorer on the workbench to choose a compatible tool. In an open tool, a compatible drop goes to the same importer as its file chooser. Dropping incompatible files offers other matching tools, and switching away from existing work requires confirmation. QR Code Generator uses typed content, not document imports. No general filesystem access is granted for file drops.
+
+**Ctrl+O** opens the current tool's file chooser (or lets you select files then a tool on the workbench); **Ctrl+K** switches tools; **F6** moves focus between navigation and the tool. A slim top-bar indicator reflects running local operations, with step counts when reported by the tool. Use the workbench categories, pin button, Favorites or Recent to find tools.
+
 ## Build and check
 
 Prerequisites: Windows x64, Rust stable (MSVC), Visual Studio C++ Build Tools, a Windows SDK, Node.js compatible with this repo's Vite version, npm, and WebView2.

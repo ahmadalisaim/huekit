@@ -1,3 +1,4 @@
+import {openScanIn,scanTargets} from '../../shared/workflow.js'
 import {review} from './review.js'
 import {cameraFeedback} from './live-frame.js'
 import {findPaper} from './edges.js'
@@ -8,7 +9,7 @@ const say=s=>{$('status').textContent=s},current=()=>pages[selected],maxPages=24
 const presets=Object.freeze({high:{limit:3000,jpeg:.94},medium:{limit:2200,jpeg:.80},low:{limit:1400,jpeg:.55}})
 const controls=['camera','pick','pick-more','next-scan','finish','retake','edges','mode','rotate','reset','filter','earlier','later','remove','paper','quality','ocr-enable','save','capture']
 const showReview=review({$,pages,selected:()=>selected,current,run,select,draw,edit:()=>{preview=false;draw()},restore:s=>{Object.assign(current(),{rot:s.rot,q:s.q,filter:s.filter,edgeNote:s.edgeNote});rotated=turn(original,s.rot)},busy:()=>busy});
-function controlsUpdate(){for(const id of controls)$(id).disabled=busy; $('next-scan').disabled=busy||pages.length>=maxPages;$('capture').disabled=busy||!stream||!$('video').videoWidth;$('earlier').disabled=busy||selected<1;$('later').disabled=busy||selected===pages.length-1}
+function controlsUpdate(){document.body.dataset.desktopBusy=String(busy);for(const id of controls)$(id).disabled=busy;for(const b of document.querySelectorAll('[data-workflow]'))b.disabled=busy||!pages.length; $('next-scan').disabled=busy||pages.length>=maxPages;$('capture').disabled=busy||!stream||!$('video').videoWidth;$('earlier').disabled=busy||selected<1;$('later').disabled=busy||selected===pages.length-1}
 async function run(fn){if(busy)return;busy=true;controlsUpdate();try{await fn()}catch(e){say(e.message||'Something went wrong. Please try again.')}finally{busy=false;controlsUpdate();queueEstimate()}}
 function stop(){token++;retakeId=null;endFeedback?.();endFeedback=null;if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;$('video').srcObject=null;if($('live').open)$('live').close();$('live').hidden=true;controlsUpdate();queueEstimate()}
 $('live').addEventListener('cancel',e=>{e.preventDefault();stop();say('Camera stopped.')});$('stop').onclick=()=>{const review=retakeId===null&&$('quick').checked&&pages.length;stop();if(review){$('flow').focus({preventScroll:true});$('flow').scrollIntoView({block:'start'});say('Quick scan finished. Review your pages.')}else say('Camera stopped.');queueEstimate()};addEventListener('pagehide',stop);document.addEventListener('visibilitychange',()=>{if(document.hidden)stop()})
@@ -56,6 +57,7 @@ const bytesCache=new WeakMap();let measureGen=0,measureTimer=0,measuring=false
 const measuredKey=(p,quality)=>[quality,p.rot,p.filter,...p.q.flat()].join('/')
 const prettyBytes=n=>n<1000?n+' B':n<1000000?(n/1000).toFixed(n<10000?1:0)+' KB':(n/1000000).toFixed(2)+' MB'
 function queueEstimate(){
+  if(cachedExport && (cachedExport.key!==exportKey() || pages.some((p,i)=>cachedExport.pages[i]!==p.blob)))cachedExport=null
   const rev=++measureGen;clearTimeout(measureTimer)
   const out=$('size-estimate');delete out.dataset.bytes;out.textContent=pages.length?'Estimating PDF size...':'Estimated PDF size: waiting for pages.'
   if(!pages.length||busy||$('live').open||document.hidden)return
@@ -81,8 +83,19 @@ $('quality').addEventListener('change',queueEstimate);$('ocr-enable').addEventLi
 
 // Keep model/worker code out of normal image-only exports and estimates.
 const deadline=(promise,ms,msg)=>{let timer;return Promise.race([promise,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error(msg)),ms)})]).finally(()=>clearTimeout(timer))}
-$('save').onclick=()=>run(async()=>{
+let cachedExport=null
+function exportKey(){return JSON.stringify([$('paper').value,$('quality').value,$('ocr-enable').checked,pages.map(p=>[p.id,p.rot,p.filter,p.q,p.blob.size])])}
+function downloadScan(file){const url=URL.createObjectURL(file),a=document.createElement('a');a.href=url;a.download=file.name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000)}
+// Reuse the exact finished PDF, including OCR, until the scan/settings change.
+async function exportScan(target=null){
   stop();clearTimeout(measureTimer);measureGen++
+  const key=exportKey()
+  if(cachedExport?.key===key && pages.every((p,i)=>cachedExport.pages[i]===p.blob)){
+    if(target)await openScanIn(target,cachedExport.file);else downloadScan(cachedExport.file)
+    const msg=target?'Scan opened in '+scanTargets[target].label+'.':cachedExport.report
+    say(msg);$('export-state').textContent=msg;return
+  }
+  cachedExport=null
   const preset=presets[$('quality').value]||presets.high,withText=$('ocr-enable').checked,fmt=$('paper').value,doc=await PDFDocument.create()
   doc.setTitle('Scanned document');doc.setCreator('HueKit Document Scanner')
   let session=null,closed=false,index=0,words=0,skipped=0,last=''
@@ -106,9 +119,18 @@ $('save').onclick=()=>run(async()=>{
         if(session){report('Recognizing page '+index+' of '+pages.length+'...');const stats=await deadline(session.addOcrLayer({doc,page,canvas:scan,placement}),180000,'English OCR timed out on page '+index+'.');words+=stats.words;skipped+=stats.skipped}
       }finally{scan.width=scan.height=1}
     }
-    const bytes=await doc.save(),url=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'}));const a=document.createElement('a');a.href=url;a.download='HueKit-scan.pdf';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000)
-    report('PDF ready. '+pages.length+' '+(pages.length===1?'page':'pages')+' exported.'+(withText?(words?' Added '+words+' searchable '+(words===1?'word.':'words.'):' No recognizable English words were found.')+(skipped?' Some unsupported characters could not be included.':''):''))
+    const file=new File([await doc.save()],'HueKit-scan.pdf',{type:'application/pdf'})
+    const message='PDF ready. '+pages.length+' '+(pages.length===1?'page':'pages')+' exported.'+(withText?(words?' Added '+words+' searchable '+(words===1?'word.':'words.'):' No recognizable English words were found.')+(skipped?' Some unsupported characters could not be included.':''):'')
+    cachedExport={key,pages:pages.map(p=>p.blob),file,report:message}
+    report(message)
   }catch(e){if(withText){report('Searchable export failed. Your scans are still here. Try again, or turn off OCR to save an image PDF.');console.warn('Scanner OCR export unavailable',e?.name||'Error')}else{report('PDF export failed. Your scans are still here.');throw e}}
   finally{closed=true;if(session)await session.close().catch(()=>{})}
-})
+  if(!cachedExport)return
+  if(target){await openScanIn(target,cachedExport.file);report('Scan opened in '+scanTargets[target].label+'.')}
+  else downloadScan(cachedExport.file)
+}
+const startExport=target=>run(async()=>{try{await exportScan(target)}catch(e){$('export-state').textContent=e.message;throw e}})
+$('save').onclick=()=>startExport(null)
+for(const button of document.querySelectorAll('[data-workflow]'))button.onclick=()=>startExport(button.dataset.workflow)
+
 controlsUpdate()

@@ -5,10 +5,11 @@ import { fileURLToPath } from 'node:url'
 const entry = path => fileURLToPath(new URL(path, import.meta.url))
 export default defineConfig({
   base: './',
-  plugins: [converterResources],
+  plugins: [converterResources,{name:'tool-visits',transformIndexHtml:{order:'pre',handler(html,ctx){return /^\/tools\/[a-z0-9-]+\/index\.html$/.test(ctx.path)?html.replace('</head>','<script type="module" src="/tools/visit.js"></script></head>'):html}}}],
   build: {
     rolldownOptions: {
       input: {
+        batchWorkspace: entry('./tools/batch-workspace/index.html'),
         pdfConverter: entry('./tools/pdf-converter/index.html'),
         'split-pdf': entry('./tools/split-pdf/index.html'),
         'image-toolkit': entry('./tools/image-toolkit/index.html'),

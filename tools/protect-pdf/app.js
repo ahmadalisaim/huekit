@@ -1,3 +1,4 @@
+import {registerWorkflowReceiver,chooseWorkflowFile} from '../../shared/workflow.js'
 const $=id=>document.getElementById(id)
 const status=text=>{$('status').textContent=text}
 const LIMIT=30_000_000
@@ -28,3 +29,5 @@ $('run').onclick=()=>{
  }catch{stop();forget();status('The local engine could not start. No copy was created.');update()}
 }
 window.addEventListener('pagehide',reset);update()
+
+registerWorkflowReceiver('protect-pdf',()=>!chosen()&&!worker,f=>chooseWorkflowFile($('file'),f)&&chosen()?.size===f.size)

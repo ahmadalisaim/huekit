@@ -4,6 +4,14 @@ HueKit is a multi-tool web app. The home page at `/` lists and filters tools; Hu
 
 HuePDF runs PDF operations in the browser. The hub does not add a PDF upload service, an iframe, remote analytics, or a backend. The existing editor supports file selection and drag and drop, page-scoped color replacement, a text-only option, preview/fullscreen, export, and print.
 
+## Work across tools
+
+Find tools by category (PDF, Images or Utilities), pin favorites, or return to recent tools. Only tool identifiers are saved locally; recent tools are not a file history.
+
+After scanning, **Download PDF** remains available. Under **Open in another tool**, pass the finished PDF (including chosen quality and optional searchable text) to PDF Editor, Merge PDF & Images, Reduce PDF Size or Password Protect PDF without downloading and reopening. The receiving tool still enforces its file limits. Files stay in memory; no upload or automatic download. Apply password protection last.
+
+**Batch Workspace** accepts up to 20 files / 100 MiB total. Queue PDFs and supported JPG, PNG or WebP images, choose actions by type, and run once. Save ready results individually or as a ZIP (32 MiB limit). Failed files do not discard other results; reductions with no savings leave the original unchanged. Use PDF Converter directly when English OCR is needed.
+
 ## Run locally
 
 Requires Node.js 22.12+ (or a newer supported release).

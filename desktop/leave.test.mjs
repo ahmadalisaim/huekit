@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import {chromium} from 'playwright'
+import {PDFDocument} from 'pdf-lib'
 const browser=await chromium.launch({channel:'msedge'})
 try{
  const page=await browser.newPage()
@@ -9,7 +10,7 @@ try{
  const dialog=page.getByRole('dialog',{name:/^Leave /})
  await nav('pdf-editor')
  const frame=await page.locator('#hk-tool-frame').elementHandle()
- await page.evaluate(()=>window.dispatchEvent(new Event('hk-file-opened')))
+ const doc=await PDFDocument.create();doc.addPage([200,200]);const tool=page.frameLocator('#hk-tool-frame');await tool.locator('#file:enabled').setInputFiles({name:'fixture.pdf',mimeType:'application/pdf',buffer:Buffer.from(await doc.save())});await tool.locator('#status').filter({hasText:/Ready/}).waitFor()
  await nav('')
  await dialog.waitFor()
  assert(await dialog.getByRole('button',{name:'Cancel'}).evaluate(x=>x===document.activeElement))

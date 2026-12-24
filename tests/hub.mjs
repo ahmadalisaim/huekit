@@ -35,8 +35,8 @@ try {
         assert.ok(Math.abs(g.bottom - g.docHeight) <= 1, 'Long page footer is in normal flow')
       }
     }
-    assert.equal(await page.locator('#tool-grid a').count(),11)
-    for(const [category,count] of [['Images',2],['Utilities',1],['PDF',8],['All',11]]){await page.getByRole('button',{name:category,exact:true}).click();assert.equal(await page.locator('#tool-grid a').count(),count)}
+    assert.equal(await page.locator('#tool-grid a').count(),12)
+    for(const [category,count] of [['Images',2],['Utilities',2],['PDF',8],['All',12]]){await page.getByRole('button',{name:category,exact:true}).click();assert.equal(await page.locator('#tool-grid a').count(),count)}
     await page.evaluate(()=>window.scrollTo({top:0,behavior:'instant'}))
     await checkFooter(false)
     const originalCard = await card.boundingBox()

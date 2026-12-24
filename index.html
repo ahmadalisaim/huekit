@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8"><script>try{document.documentElement.classList.toggle('dark',localStorage.getItem('theme')==='dark')}catch{}</script>
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="HueKit is a home for practical browser tools. Start by changing colors in a PDF without uploading it.">
+  <meta name="description" content="Local tools for PDFs, images and everyday tasks. Scan, edit, merge, convert, protect and compress files without uploading them.">
   <meta name="theme-color" content="#f6f7fb">
   <title>HueKit | Browser tools</title>
   <link rel="icon" href="/hub-mark.svg" type="image/svg+xml">
@@ -36,11 +36,20 @@
       <div class="catalog-top"><div><p class="eyebrow"><span aria-hidden="true"></span> The toolbox</p><h2 id="catalog-heading">All tools</h2></div>
         <div class="search-wrap"><label class="sr-only" for="tool-search">Search tools</label><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="10.5" cy="10.5" r="5.5"/><path d="m15 15 5 5"/></svg><input id="tool-search" type="search" placeholder="Search tools" autocomplete="off"></div>
       </div>
-      <div id="tool-categories" class="categories" aria-label="Filter by category"></div>
+      <div id="tool-shortcuts" class="shortcut-strip" hidden role="region" aria-label="Your tool shortcuts">
+        <div class="shortcut-head"><span class="shortcut-title">Quick access</span><div class="shortcut-modes" role="group" aria-label="Choose shortcuts"><button type="button" id="pinned-tools">Pinned</button><button type="button" id="recent-tools">Recent</button></div><button type="button" class="clear-recent" id="clear-recent" aria-label="Clear recently used tools">Clear recent</button></div>
+        <div id="shortcut-links" class="shortcut-links"></div>
+      </div>
+      <p class="sr-only" aria-live="polite" id="shortcut-status"></p>
+      <div id="tool-categories" class="categories" role="group" aria-label="Filter by category"></div>
       <p class="sr-only" id="tool-status" aria-live="polite"></p>
       <div class="grid" id="tool-grid"></div>
       <div id="tool-empty" class="empty" hidden><h3>No matching tools</h3><p>Try a different search or clear the filters.</p><button id="reset-filters" type="button">Clear filters</button></div>
-      <noscript><p><a href="./tools/hue-pdf/">Open HuePDF: PDF Color Editor</a></p></noscript>
+      <noscript><style>.search-wrap{display:none}</style><nav class="fallback-catalog" aria-label="Browse tools">
+        <h3>PDF tools</h3><ul><li><a href="./tools/hue-pdf/">HuePDF</a></li><li><a href="./tools/pdf-editor/">PDF Editor</a></li><li><a href="./tools/document-scanner/">Document Scanner</a></li><li><a href="./tools/pdf-converter/">PDF Converter</a></li><li><a href="./tools/reduce-pdf-size/">Reduce PDF Size</a></li><li><a href="./tools/merge-pdf-images/">Merge PDF &amp; Images</a></li><li><a href="./tools/split-pdf/">Split PDF</a></li><li><a href="./tools/protect-pdf/">Password Protect PDF</a></li></ul>
+        <h3>Image tools</h3><ul><li><a href="./tools/image-toolkit/">Image Toolkit</a></li><li><a href="./tools/background-remover/">Remove Background</a></li></ul>
+        <h3>Utilities</h3><ul><li><a href="./tools/qr-code-generator/">QR Code Generator</a></li><li><a href="./tools/batch-workspace/">Batch Workspace</a></li></ul>
+      </nav></noscript>
     </section>
   </main>
   <footer class="wrap footer"><a class="brand" href="./"><img src="/hub-mark.svg" width="30" height="30" alt=""> HueKit</a><p>A home for practical browser tools. <a href="./third-party-notices.txt">Open-source notices</a>.</p></footer>

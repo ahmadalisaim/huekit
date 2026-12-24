@@ -1,4 +1,5 @@
 export const tools = Object.freeze([
+  { title: 'Batch Workspace', summary: 'Process a queue of PDFs and images locally, then save individual results or one ZIP.', category: 'Utilities', icon: 'Batch', path: './tools/batch-workspace/', keywords: ['queue','batch','zip','multiple','jobs','files'] },
 
   {
     title: 'HuePDF',
