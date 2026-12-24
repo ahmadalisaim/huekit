@@ -1,4 +1,4 @@
-// Constrained support for embedded, horizontal TrueType CID fonts. Never substitute
+// Constrained support for embedded horizontal TrueType fonts, composite or simple. Never substitute
 // a font or infer a glyph from its code: only explicit unambiguous Unicode mappings.
 import { PDFArray, PDFDict, PDFName, PDFNumber, PDFRawStream, decodePDFRawStream } from 'pdf-lib'
 
@@ -14,16 +14,16 @@ function decoded(o,max) {
 }
 const allowed = ch=>/^[\u0020-\u007e\u00a0-\u024f\u1e00-\u1eff\u2010-\u2022\u2026\u2030\u2032\u2033\u20ac]$/u.test(ch)&&!/[\u00ad\u034f]/u.test(ch)&&ch.normalize('NFC')===ch
 
-function cmap(font) {
- // Only standalone two-byte mappings. Inherited CMaps, executable PostScript
+function cmap(font,codeBytes=2) {
+ // Only standalone fixed-width mappings. Inherited CMaps, executable PostScript
  // other than the normal literal wrapper, vertical encodings are unsupported.
  const src=new TextDecoder('latin1').decode(decoded(font.lookup(key('ToUnicode')),2*1024*1024)).replace(/%[^\r\n]*/g,'')
  if(/\b(?:usecmap|begincidchar|begincidrange|beginnotdefchar|beginnotdefrange)\b/i.test(src)||/\/WMode\s+(?!0\b)/.test(src))throw Error('Unsupported character map')
  const space=[...src.matchAll(/(\d+)\s+begincodespacerange\s+([\s\S]*?)\s*endcodespacerange\b/g)]
- if(space.length!==1||Number(space[0][1])!==1||!/^<0000>\s+<ffff>$/i.test(space[0][2].trim()))throw Error('Not a two-byte CID font')
+ const count=codeBytes*2,spacePattern=new RegExp('^<'+('0'.repeat(count))+'>\\s+<'+('f'.repeat(count))+'>$','i');if(space.length!==1||Number(space[0][1])!==1||!spacePattern.test(space[0][2].trim()))throw Error('Unsupported character-map code space')
  const map=new Map(),claimed=new Set()
  const put=(cid,ch)=>{
-  if(!integer(cid)||claimed.has(cid))throw Error('Ambiguous CID')
+  if(!integer(cid,0,codeBytes===1?255:65535)||claimed.has(cid))throw Error('Ambiguous CID')
   claimed.add(cid)
   if(allowed(ch))map.set(cid,ch)
  }
@@ -39,7 +39,7 @@ function cmap(font) {
   if(body.replace(atom,'').trim())throw Error('Invalid map entries')
   let i=0
   function hex(){const s=parts[i++];if(!/^<[a-f0-9]+>$/i.test(s||''))throw Error('Expected hex');return s.slice(1,-1)}
-  function cid(){const h=hex();if(h.length!==4)throw Error('Expected CID');return parseInt(h,16)}
+  function cid(){const h=hex();if(h.length!==count)throw Error('Expected character code');return parseInt(h,16)}
   function unicode(){const h=hex();if(h.length%4)throw Error('Expected UTF16BE');return h}
   function ch(h){return h.length===4?String.fromCharCode(parseInt(h,16)):''}
   for(let entry=0;entry<n;entry++){
@@ -107,9 +107,43 @@ function glyphs(cid) {
   return start<=end&&end<=glyf.len&&(end>start||/^[ \u00a0]$/u.test(ch))
  }
 }
+// Older PDF producers also embed single-byte subset TrueType fonts. Accept only
+// directly verified glyphs in a single Macintosh cmap format 0. Symbolic fonts
+// require explicit ToUnicode; nonsymbolic MacRoman fonts may use that standard
+// encoding. Do not invent glyphs, infer mappings, or substitute another font.
+function simpleTrueType(font){
+ const des=font.lookup(key('FontDescriptor')),flags=num(des?.lookup(key('Flags'))),symbolic=!!(flags&4),nonsymbolic=!!(flags&32),enc=name(font,'Encoding')
+ if(!Number.isInteger(flags)||symbolic===nonsymbolic||symbolic&&(font.has(key('Encoding'))||!font.has(key('ToUnicode')))||nonsymbolic&&enc!=='MacRomanEncoding'||des.has(key('FontFile'))||des.has(key('FontFile3')))return null
+ const first=num(font.lookup(key('FirstChar'))),last=num(font.lookup(key('LastChar'))),widths=font.lookup(key('Widths'))
+ if(!integer(first,0,255)||!integer(last,first,255)||!(widths instanceof PDFArray)||widths.size()!==last-first+1)return null
+ const raw=decoded(des.lookup(key('FontFile2')),32*1024*1024),v=new DataView(raw.buffer,raw.byteOffset,raw.byteLength)
+ if(raw.length<12||![0x00010000,0x74727565].includes(v.getUint32(0)))return null
+ const count=v.getUint16(4),tables=new Map();if(!integer(count,1,128)||12+count*16>raw.length)return null
+ for(let i=0;i<count;i++){const p=12+16*i,t=String.fromCharCode(...raw.subarray(p,p+4)),off=v.getUint32(p+8),len=v.getUint32(p+12);if(tables.has(t)||off+len>raw.length)return null;tables.set(t,{off,len})}
+ const head=tables.get('head'),maxp=tables.get('maxp'),loca=tables.get('loca'),glyf=tables.get('glyf'),cm=tables.get('cmap'),hhea=tables.get('hhea'),hmtx=tables.get('hmtx')
+ if(!head||head.len<54||!maxp||maxp.len<6||!loca||!glyf||!cm||cm.len<274||!hhea||hhea.len<36||!hmtx)return null
+ const total=v.getUint16(maxp.off+4),format=v.getInt16(head.off+50),stride=format===0?2:format===1?4:0,em=v.getUint16(head.off+18),metrics=v.getUint16(hhea.off+34)
+ if(!total||!stride||loca.len<(total+1)*stride||!em||metrics<1||metrics>total||hmtx.len<metrics*4+(total-metrics)*2)return null
+ const o=cm.off;if(v.getUint16(o)!==0||v.getUint16(o+2)!==1||v.getUint16(o+4)!==1||v.getUint16(o+6)!==0)return null
+ const sub=o+v.getUint32(o+8);if(sub<o+12||sub+262>o+cm.len||v.getUint16(sub)!==0||v.getUint16(sub+2)!==262)return null
+ const at=g=>stride===2?v.getUint16(loca.off+g*2)*2:v.getUint32(loca.off+g*4)
+ const mac=new TextDecoder('macintosh'),unicode=font.has(key('ToUnicode'))?cmap(font,1):new Map(Array.from({length:256},(_,c)=>[c,mac.decode(Uint8Array.of(c))]))
+ const codes=new Map(),inverse=new Map(),duplicate=new Set()
+ for(const [code,ch] of unicode){if(code<first||code>last||!allowed(ch))continue
+  const gid=v.getUint8(sub+6+code),w=num(widths.lookup(code-first));if(!gid||gid>=total||!Number.isFinite(w)||w<=0||w>5000)continue
+  const a=at(gid),b=at(gid+1),advance=v.getUint16(hmtx.off+4*Math.min(gid,metrics-1))*1000/em
+  if(b<a||b>glyf.len||b===a&&!/^[ \u00a0]$/u.test(ch)||Math.abs(advance-w)>2)continue
+  codes.set(code,{ch,w});if(inverse.has(ch))duplicate.add(ch);else inverse.set(ch,{code,w})
+ }
+ for(const ch of duplicate)inverse.delete(ch)
+ if(!inverse.size)return null
+ return {name:name(font,'BaseFont')||'Embedded TrueType',encode(text){let units=0;const out=[];for(const ch of text){const item=inverse.get(ch);if(!item)throw Error('The embedded font does not contain an unambiguous glyph for every replacement character.');out.push(item.code);units+=item.w}return {bytes:Uint8Array.from(out),units}},decode(bytes){let text='',units=0;for(const code of bytes){const item=codes.get(code);if(!item)throw Error('Unsupported embedded glyph.');text+=item.ch;units+=item.w}return {text,units}}}
+}
 export function embeddedCodec(font) {
  try{
-  if(!(font instanceof PDFDict)||name(font,'Subtype')!=='Type0'||name(font,'Encoding')!=='Identity-H')return null
+  if(!(font instanceof PDFDict))return null
+  if(name(font,'Subtype')==='TrueType')return simpleTrueType(font)
+  if(name(font,'Subtype')!=='Type0'||name(font,'Encoding')!=='Identity-H')return null
   const descendants=font.lookup(key('DescendantFonts'))
   if(!(descendants instanceof PDFArray)||descendants.size()!==1)return null
   const cid=descendants.lookup(0)

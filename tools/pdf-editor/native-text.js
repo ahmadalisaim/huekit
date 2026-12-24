@@ -134,6 +134,7 @@ function inspectPage(target,pageIndex){
  const src=streams.map(s=>bytesToString(decodePDFRawStream(s).decode())).join('\n')
  if(src.length>20*1024*1024)return null
  const tokens=lex(src),resources=page.node.Resources(),fonts=resources?.lookup(key('Font')),ext=resources?.lookup(key('ExtGState')),candidates=[]
+ const fontCache=new Map()
  let g=initial(),stack=[],operands=[],tm=null,line=null,inText=false,marked=[],show=0
  for(const t of tokens){
   if(t.type!=='word'){operands.push(t);continue}
@@ -149,7 +150,7 @@ function inspectPage(target,pageIndex){
   }
   else if(op==='EMC'){if(!marked.length||a.length)return null;marked.pop()}
   else if(op==='gs'){if(!safeGS(ext,a))g.unsafe=true}
-  else if(op==='Tf'){if(a.length!==2||a[0].type!=='name'||a[1].type!=='number')return null;g.font=getFont(fonts,a[0].value);g.size=a[1].value}
+  else if(op==='Tf'){if(a.length!==2||a[0].type!=='name'||a[1].type!=='number')return null;if(!fontCache.has(a[0].value))fontCache.set(a[0].value,getFont(fonts,a[0].value));g.font=fontCache.get(a[0].value);g.size=a[1].value}
   else if(['Tc','Tw','Tz','Tr','Ts','TL'].includes(op)){const n=num(a,1);if(!n)return null;g[{Tc:'tc',Tw:'tw',Tz:'tz',Tr:'tr',Ts:'ts',TL:'leading'}[op]]=n[0]}
   else if(op==='Tm'){const n=num(a,6);if(!inText||!n)return null;tm=line=n}
   else if(op==='Td'||op==='TD'){const n=num(a,2);if(!inText||!n)return null;if(op==='TD')g.leading=-n[1];tm=line=shift(line,...n)}
@@ -170,7 +171,7 @@ function inspectPage(target,pageIndex){
    }}catch{tm=null;continue}
    const m=mul(g.ctm,tm),size=g.size*m[3],width=visibleUnits*g.size*m[0]*g.tz/100000
    if(simple&&text.trim()&&units>0&&units<=1e6&&visibleUnits>0&&visibleUnits<=1e6&&!g.unsafe&&!marked.some(Boolean)&&g.tr===0&&g.ts===0&&near(m[1],0)&&near(m[2],0)&&m[0]>0&&m[3]>0&&near(m[0],m[3])&&Number.isFinite(width)&&Number.isFinite(size)&&size>=1&&size<=400){
-    candidates.push({id,text,x:m[4],y:m[5],size,width,font:g.font.name,fontSpec:g.font,originalUnits:units,tz:g.tz,start:a[0].start,end:t.end})
+    candidates.push({id,text,x:m[4],y:m[5],size,width,font:g.font.name,fontSpec:g.font,originalUnits:units,visibleUnits,tz:g.tz,start:a[0].start,end:t.end})
    }
    tm=shift(tm,units*g.size*g.tz/100000,0)
   }else if(!['w','J','j','M','d','ri','i','m','l','c','v','y','h','re','S','s','f','F','f*','B','B*','b','b*','n','W','W*','CS','cs','SC','SCN','sc','scn','G','g','RG','rg','K','k','sh','Do','MP','DP','BX','EX'].includes(op)){
@@ -209,30 +210,45 @@ function pruneOldContents(context,old){
  }
  visit(old)
 }
+// Consecutive runs may be merged only across text positioning instructions.
+// Every original advance will still be applied after replacement, so subsequent
+// glyphs, form fields, images, vector graphics and neighboring runs do not move.
+function joinable(data,a,b){
+ if(!a||!b||Number(b.id)!==Number(a.id)+1||b.start<a.end||a.fontSpec!==b.fontSpec||Math.abs(a.size-b.size)>.001||a.tz!==b.tz||Math.abs(a.y-b.y)>.05)return false
+ const gap=(b.x-a.x-a.width)/a.size;if(gap<-.15||gap>.32||b.x<=a.x)return false
+ try{const tokens=lex(data.src.slice(a.end,b.start));let args=[];for(const t of tokens){if(t.type!=='word'){args.push(t);continue}if(t.value==='Td'&&!num(args,2)||t.value==='Tm'&&!num(args,6)||!['Td','Tm'].includes(t.value))return false;args=[]}return args.length===0}catch{return false}
+}
 export async function analyzeNative(bytes,pageIndex){
  try {
   const target=await PDFDocument.load(bytes)
   const data=inspectPage(target,pageIndex)
-  return data?.candidates.map(({id,text,x,y,size,width,font})=>({id,text,x,y,size,width,font}))??[]
+  return data?.candidates.map((c,i)=>({id:c.id,text:c.text,x:c.x,y:c.y,size:c.size,width:c.width,font:c.font,next:joinable(data,c,data.candidates[i+1])?data.candidates[i+1].id:null}))??[]
  }catch{return []}
 }
 
 export async function replaceNative(bytes,pageIndex,id,text){
  if(typeof text!=='string'||text.length>300||!text.trim())throw Error('Enter replacement text (up to 300 characters).')
  const target=await PDFDocument.load(bytes)
- const data=inspectPage(target,pageIndex),hit=data?.candidates.find(c=>c.id===String(id))
- if(!hit)throw Error('This text uses PDF features that cannot be edited safely.')
+ const data=inspectPage(target,pageIndex),parts=String(id).split('+')
+ if(!data||parts.length>32||parts.some(x=>!/^\d+$/.test(x)))throw Error('This text uses PDF features that cannot be edited safely.')
+ const hits=parts.map(part=>data.candidates.find(c=>c.id===part)),hit=hits[0],last=hits.at(-1)
+ if(hits.some(x=>!x)||hits.slice(1).some((b,i)=>!joinable(data,hits[i],b)))throw Error('This text uses PDF features that cannot be edited safely.')
  const enc=encoding(hit.fontSpec,text)
- if(text===hit.text)return bytes.slice()
+ if(text===hits.map(c=>c.text).join(''))return bytes.slice()
  // Keep the original text position and advance, including kerning in an original TJ.
  // If a longer replacement would overlap adjacent content, narrow it to the old span.
- const scale=Math.min(hit.tz,hit.originalUnits/enc.units*hit.tz)
+ const spanUnits=(last.x+last.width-hit.x)*100000/(hit.size*hit.tz)
+ const fit=hits.length===1?Math.min(hit.originalUnits,spanUnits):spanUnits
+ const scale=Math.min(hit.tz,fit/enc.units*hit.tz)
  if(!Number.isFinite(scale)||scale<Math.min(50,hit.tz*.5))throw Error('The replacement is too long to fit the original text area.')
  const decimal=n=>n.toFixed(7).replace(/\.?0+$/,'')||'0'
  const stretch=Number(scale.toFixed(7)),adjust=enc.units-hit.originalUnits*hit.tz/stretch
  let replacement='['+hexBytes(enc.bytes)+' '+decimal(adjust)+'] TJ'
  if(stretch!==hit.tz)replacement=decimal(stretch)+' Tz '+replacement+' '+decimal(hit.tz)+' Tz'
- const src=data.src.slice(0,hit.start)+replacement+data.src.slice(hit.end)
+ let src=data.src
+ // Remove every selected original string, preserving its advance. This is native
+ // text replacement, not a graphic overlay. Later positioning commands stay intact.
+ for(let i=hits.length-1;i>=0;i--){const c=hits[i],op=i===0?replacement:'['+decimal(-c.originalUnits)+'] TJ';src=src.slice(0,c.start)+op+src.slice(c.end)}
  // Copy on write: a Contents stream or array can be shared by multiple pages.
  // The existing object may still be reachable elsewhere; only this page receives newly authored content.
  const previous=data.page.node.get(key('Contents'))

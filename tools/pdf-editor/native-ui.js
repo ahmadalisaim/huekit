@@ -18,15 +18,21 @@ export function nativeEditor({state, apply, status}) {
    if(cached?.bytes!==bytes||cached.index!==index)cached={bytes,index,items:analyzeNative(bytes,index)}
    const [candidates,content]=await Promise.all([cached.items,page.getTextContent({disableNormalization:true})])
    if(run!==token||state().bytes!==bytes||!active)return
-   const byText=new Map(),bySource=new Map(),key=t=>t.replace(/ /g,'')
-   for(const i of content.items){if(!i.str||!i.transform)continue;const list=byText.get(key(i.str))||[];list.push(i);byText.set(key(i.str),list)}
-   for(const c of candidates){const list=bySource.get(key(c.text))||[];list.push(c);bySource.set(key(c.text),list)}
-   for(const c of candidates){
-    const same=i=>key(i.str)===key(c.text)&&Math.abs(i.transform[4]-c.x)<.05&&Math.abs(i.transform[5]-c.y)<.05
-    const hits=(byText.get(key(c.text))||[]).filter(same)
-    if(hits.length!==1||bySource.get(key(c.text)).filter(o=>Math.abs(o.x-c.x)<.05&&Math.abs(o.y-c.y)<.05).length!==1)continue
-    const i=hits[0],t=i.transform
-    if(i.dir!=='ltr'||Math.abs(t[1])>.001||Math.abs(t[2])>.001||t[0]<=0||t[3]<=0||!i.width)continue
+   const key=t=>t.replace(/ /g,''),choices=[],claims=new Map()
+   for(const i of content.items){
+    const t=i.transform;if(!i.str?.trim()||!t||i.dir!=='ltr'||Math.abs(t[1])>.001||Math.abs(t[2])>.001||t[0]<=0||t[3]<=0||!i.width)continue
+    const x=t[4],y=t[5],exact=candidates.filter(c=>key(c.text)===key(i.str)&&Math.abs(c.x-x)<.05&&Math.abs(c.y-y)<.05)
+    let runs=exact.length===1?exact:null
+    if(!runs&&exact.length===0){
+     const group=candidates.filter(c=>Math.abs(c.y-y)<.05&&c.x>=x-.05&&c.x+c.width<=x+i.width+Math.max(1,i.height*.25)).sort((a,b)=>a.x-b.x)
+     if(group.length>1&&group.length<=32&&Math.abs(group[0].x-x)<.05&&key(group.map(c=>c.text).join(''))===key(i.str)&&group.slice(1).every((c,j)=>group[j].next===c.id))runs=group
+    }
+    if(!runs)continue
+    choices.push({i,runs});for(const c of runs)claims.set(c.id,(claims.get(c.id)||0)+1)
+   }
+   for(const {i,runs} of choices){
+    if(runs.some(r=>claims.get(r.id)!==1))continue
+    const c={...runs[0],id:runs.map(r=>r.id).join('+'),text:i.str},t=i.transform
     const [x,bottom]=viewport.convertToViewportPoint(c.x,c.y)
     const h=t[3]*viewport.userUnit,asc=content.styles[i.fontName]?.ascent??.82
     const b=document.createElement('button');b.type='button';b.className='native-hit';b.setAttribute('aria-label','Edit: '+c.text);b.title='Edit: '+c.text
