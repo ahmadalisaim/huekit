@@ -1,4 +1,5 @@
 import {kind,processOne,makeName,INPUT_LIMIT,OUTPUT_LIMIT,ZIP_LIMIT} from './operations.js'
+import { mountResultActions } from '../../shared/workflow-results.js'
 const $=id=>document.getElementById(id), rows=[]
 const fmt=n=>n<1024?n+' B':n<1048576?(n/1024).toFixed(0)+' KB':(n/1048576).toFixed(1)+' MB'
 const el=(tag,cls,txt)=>{const a=document.createElement(tag);if(cls)a.className=cls;if(txt!==undefined)a.textContent=txt;return a}
@@ -34,7 +35,7 @@ function draw(){
   const li=el('li');li.dataset.state=r.state
   const caption=el('div','file'),name=el('strong','',r.file.name),info=el('small',r.state==='Failed'?'bad':r.blob?'ready':'',fmt(r.file.size)+' · '+r.state+(r.note?' · '+r.note:'')+(r.blob?' · '+fmt(r.blob.size):''));caption.append(name,info)
   const actions=el('div','actions')
-  if(r.blob){const a=el('a','download','Download');a.href=r.url;a.download=r.output;a.setAttribute('aria-label','Download '+r.output);actions.append(a)}
+  if(r.blob){const a=el('a','download','Download');a.href=r.url;a.download=r.output;a.setAttribute('aria-label','Download '+r.output);actions.append(a);if(!busy&&!(r.type==='pdf'&&action==='protect')){const host=el('span','result-actions-host');actions.append(host);mountResultActions(host,{source:'batch-workspace',file:()=>r.blob?new File([r.blob],r.output,{type:r.blob.type}):null,status:msg=>{$('status').textContent=msg}}).refresh()}}
   const del=el('button','','Remove');del.type='button';del.disabled=busy;del.setAttribute('aria-label','Remove '+r.file.name);del.onclick=()=>{if(busy)return;invalidateArchive();rows.splice(rows.indexOf(r),1);forget(r);if(!rows.some(v=>v.type==='pdf'))clearSecret();$('status').textContent='';draw()};actions.append(del)
   li.append(caption,actions);frag.append(li)
  }

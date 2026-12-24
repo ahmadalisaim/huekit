@@ -1,3 +1,4 @@
+import {registerWorkflowReceiver} from '../../shared/workflow.js'
 import {convertFile} from './convert.js'
 import {formats} from './format-hints.js'
 import {converterPreview} from './preview.js'
@@ -147,3 +148,4 @@ for(const menu of document.querySelectorAll('[popover]')){
 }
 
 window.addEventListener('pagehide',e=>{if(!e.persisted)clearResults()});refresh();say('Choose a PDF to start.')
+registerWorkflowReceiver('pdf-converter',()=>!queue.length&&!busy,async file=>{addFiles([file]);return queue.some(q=>q.file===file)})

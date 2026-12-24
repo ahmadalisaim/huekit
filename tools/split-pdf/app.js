@@ -1,3 +1,5 @@
+import {mountResultActions} from '../../shared/workflow-results.js'
+import {registerWorkflowReceiver} from '../../shared/workflow.js'
 import {zipSync} from 'fflate'
 import {inspect,plan,split,LIMIT} from './core.js'
 import {reset,enqueue,cancel} from '../merge-pdf-images/thumbs.js'
@@ -25,8 +27,10 @@ const zone=$('landing');zone.ondragover=e=>{e.preventDefault();zone.classList.ad
 $('generate').onclick=async()=>{if(!src||busy)return;clearResult();error('');lock(true)
  try{const sets=groups(), base=(docfile.name.replace(/\.pdf$/i,'').replace(/[^\p{L}\p{N}_. -]/gu,'_').slice(0,75)||'document');$('status').textContent='Preparing pages…'
  const data=await split(src,sets,(i,n)=>$('status').textContent='Creating PDF '+i+' of '+n+'…'),zipEntries=Object.create(null)
- data.forEach((bytes,i)=>{const group=sets[i],suffix=$('mode').value==='extract'?'selected':group.length===1?'page-'+(group[0]+1):'pages-'+(group[0]+1)+'-'+(group.at(-1)+1);const name=base+'-'+suffix+'.pdf';zipEntries[name]=bytes;const li=document.createElement('li');li.append(link(name,bytes,'application/pdf'));$('downloads').append(li)})
+ data.forEach((bytes,i)=>{const group=sets[i],suffix=$('mode').value==='extract'?'selected':group.length===1?'page-'+(group[0]+1):'pages-'+(group[0]+1)+'-'+(group.at(-1)+1);const name=base+'-'+suffix+'.pdf';zipEntries[name]=bytes;const li=document.createElement('li');li.append(link(name,bytes,'application/pdf'));const file=new File([bytes],name,{type:'application/pdf'});const workflow=document.createElement('span');li.append(workflow);mountResultActions(workflow,{source:'split-pdf',file:()=>file,status:s=>$('status').textContent=s});$('downloads').append(li)})
  if(data.length>1){const zipped=zipSync(zipEntries,{level:0});const a=link(base+'-split.zip',zipped,'application/zip');a.className='primary';a.textContent='Download all as ZIP';$('zip').append(a)}
  $('status').textContent=data.length+' '+(data.length===1?'PDF is':'PDFs are')+' ready.';$('results').hidden=false
  }catch(e){clearResult();error(e.message)}finally{lock(false)}}
 
+
+registerWorkflowReceiver('split-pdf',()=>!src&&!busy,async file=>{await openFile(file);return docfile===file})

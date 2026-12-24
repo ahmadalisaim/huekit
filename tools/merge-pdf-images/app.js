@@ -1,3 +1,4 @@
+import {mountResultActions} from '../../shared/workflow-results.js'
 import {registerWorkflowReceiver} from '../../shared/workflow.js'
 import { PDFDocument, PDFName, PDFDict } from 'pdf-lib'
 const $ = id => document.getElementById(id)
@@ -25,7 +26,8 @@ function move(id, offset) {
   rest.splice(at,0,...group);order.splice(0,order.length,...rest);syncFiles();render()
   $('status').textContent='Moved '+group[0].e.file.name+' to position '+(entries.indexOf(group[0].e)+1)+'.'
 }
-function render(){document.body.dataset.desktopBusy=String(busy);
+let resultMenu;
+function render(){resultMenu?.refresh();document.body.dataset.desktopBusy=String(busy);
   $('files').disabled=busy; $('merge').disabled=busy||!entries.length
   if(!entries.length)view='files'
   $('view-switch').hidden=!entries.length;$('order-tip').hidden=!entries.length
@@ -99,8 +101,8 @@ $('files').onchange=e=>{const files=Array.from(e.target.files);e.target.value=''
 const drop=$('drop')
 drop.ondragover=e=>{if(e.dataTransfer.types.includes('Files')){e.preventDefault();drop.classList.add('over')}}
 drop.ondragleave=()=>drop.classList.remove('over');drop.ondrop=e=>{e.preventDefault();drop.classList.remove('over');add([...e.dataTransfer.files])}
-$('merge').onclick=async()=>{
-  if(busy||!entries.length)return
+async function exportFile(){
+  if(busy||!entries.length)return null
   busy=true;render();$('error').textContent=''
   try{
     const out=await PDFDocument.create()
@@ -111,10 +113,12 @@ $('merge').onclick=async()=>{
       if(x.kind==='pdf'){const src=await PDFDocument.load(await x.file.arrayBuffer());copied.set(x.id,await out.copyPages(src,src.getPageIndices()))}
     }
     for(const p of order){if(p.e.kind==='pdf')out.addPage(copied.get(p.e.id)[p.n]);else await addImage(out,p.e.file)}
-    const a=document.createElement('a'),url=URL.createObjectURL(new Blob([await out.save()],{type:'application/pdf'}));a.href=url
+    const data=await out.save()
     const base=$('filename').value.trim().replace(/\.pdf$/i,'').replace(/[<>:"/\\|?*\x00-\x1f]/g,'-').replace(/\.+$/,'').trim()
-    a.download=(base||'merged')+'.pdf';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);$('status').textContent='Downloaded '+a.download+' · '+pages()+' pages.'
+    return new File([data],(base||'merged')+'.pdf',{type:'application/pdf'})
   }catch(e){$('error').textContent='Could not merge these files. '+e.message;$('status').textContent='Your originals are unchanged.'}
   finally{busy=false;render()}
 }
 render()
+$('merge').onclick=async()=>{const file=await exportFile();if(!file)return;const a=document.createElement('a'),url=URL.createObjectURL(file);a.href=url;a.download=file.name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);$('status').textContent='Downloaded '+file.name+' | '+pages()+' pages.'}
+const resultHost=document.createElement('span');$('merge').after(resultHost);resultMenu=mountResultActions(resultHost,{source:'merge-pdf-images',mime:'application/pdf',enabled:()=>entries.length>0&&!busy,file:exportFile,status:s=>$('status').textContent=s})

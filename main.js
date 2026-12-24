@@ -1,3 +1,5 @@
+import {mountResultActions} from './shared/workflow-results.js'
+import {registerWorkflowReceiver} from './shared/workflow.js'
 import '@fontsource-variable/manrope'
 import {Maximize,Minimize,Printer} from 'lucide'
 import {createIcons, CircleHelp,Moon,Sun,Upload,FileText,X,ChevronLeft,ChevronRight,SlidersHorizontal,RotateCcw,Pipette,ArrowLeftRight,Files,ChevronDown,Download,ShieldCheck} from 'lucide'
@@ -98,6 +100,7 @@ function updatePreview(apply){
   }finally{preview?.destroy()}
  },150)
 }
+let resultMenu;
 function refresh(){
  $('from').value=$('a').value.toUpperCase()
  $('to').value=$('b').value.toUpperCase()
@@ -110,6 +113,7 @@ function refresh(){
  $('print').disabled=$('download').disabled=!doc||busy||apply===null
  if(printJob && printJob.key!==printKey())clearPrint()
  updatePreview(!original&&apply)
+ resultMenu?.refresh()
 }
 for(const id of ['a','b','tol','scope','ranges','textOnly'])$(id).oninput=()=>{original=false;refresh()}
 for(const [id,key] of [['from','a'],['to','b']]){
@@ -225,7 +229,7 @@ async function run(work){
 }
 function load(file){
  if(!file)return
- run(async()=>{
+ return run(async()=>{
  const data=new Uint8Array(await file.arrayBuffer())
  const pending=pdf.getDocument({data:data.slice(),isEvalSupported:false})
  let first
@@ -287,15 +291,13 @@ async function preparePDF(){
  const data=changes?await output.save({updateFieldAppearances:false}):bytes
  return {blob:new Blob([data],{type:'application/pdf'}),changes,skipped:edit.skipped}
 }
-$('download').onclick=()=>run(async()=>{
+async function exportFile(){let result=null;await run(async()=>{
  const {blob,changes,skipped}=await preparePDF()
  if(!changes){notice('No matching editable colors found. Try another color or increase tolerance.');return}
- const a=document.createElement('a')
- a.href=URL.createObjectURL(blob)
- a.download=$('filename').textContent.replace(/\.pdf$/i,'')+'-recolored.pdf'
- a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000)
- notice('Updated '+changes+(changes===1?' page':' pages')+'.'+(skipped?' Some content was left unchanged.':''))
-})
+ result=new File([blob],$('filename').textContent.replace(/\.pdf$/i,'')+'-recolored.pdf',{type:'application/pdf'});notice('Updated '+changes+(changes===1?' page':' pages')+'.'+(skipped?' Some content was left unchanged.':''))
+ });return result}
+$('download').onclick=async()=>{const file=await exportFile();if(!file)return;const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=file.name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000)}
+const resultHost=document.createElement('span');$('download').after(resultHost);resultMenu=mountResultActions(resultHost,{source:'hue-pdf',mime:'application/pdf',enabled:()=>!!doc&&!busy&&!$('download').disabled,file:exportFile,status:notice})
 
 // Keep the native PDF available for the print dialog and mobile PDF viewers.
 let printJob
@@ -335,3 +337,5 @@ $('print').onclick=()=>run(async()=>{
  frame.src=url
  document.body.append(frame)
 })
+
+registerWorkflowReceiver('hue-pdf',()=>!doc&&!busy,async file=>{await load(file);return !!doc&&!busy})

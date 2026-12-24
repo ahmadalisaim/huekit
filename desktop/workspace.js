@@ -5,6 +5,7 @@ import {leaveDialog} from './leave.js'
 import './leave.css'
 import {pickers,fits,loadFilesInto,armDrop,monitorProgress,shortcut} from './desk-io.js'
 import './desk-io.css'
+import {resultTargets} from '../shared/workflow.js'
 
 const byId=new Map(tools.map(t=>[t.path.split('/')[2],t]))
 const slug=location.pathname.split('/')[2]
@@ -101,8 +102,8 @@ if(embedded){
   host.append(next)
  }
  window.addEventListener('hk-workflow-request',e=>{
-  const d=e.detail;if(!d||!frame||d.source!==frame.contentWindow||active!=='document-scanner'||!['pdf-editor','merge-pdf-images','reduce-pdf-size','protect-pdf'].includes(d.target)||Object.prototype.toString.call(d.file)!=='[object File]'||!d.file.size||d.file.size>100*1024*1024||typeof d.resolve!=='function')return
-  e.preventDefault();const destination=d.target;stage(destination,async f=>typeof f.contentWindow.HueKitWorkflowReceive==='function'&&await f.contentWindow.HueKitWorkflowReceive(d.file),ok=>{try{d.resolve(ok)}catch{}if(!ok)notify('The scan is still available in Document Scanner.')})
+  const d=e.detail;if(!d||!frame||d.source!==frame.contentWindow||d.sourceSlug!==active||!resultTargets(active,d.file).some(t=>t.slug===d.target)||Object.prototype.toString.call(d.file)!=='[object File]'||!d.file.size||d.file.size>100*1024*1024||typeof d.resolve!=='function')return
+  e.preventDefault();const destination=d.target;stage(destination,async f=>typeof f.contentWindow.HueKitWorkflowReceive==='function'&&await f.contentWindow.HueKitWorkflowReceive(d.file),ok=>{try{d.resolve(ok)}catch{}if(!ok)notify('Your result is still available in the original tool.')})
  })
  function openFilesWith(id,files){
   if(!fits(id,files))return notify('These files do not match this tool.')

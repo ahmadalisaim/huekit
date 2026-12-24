@@ -1,4 +1,4 @@
-import {openScanIn,scanTargets} from '../../shared/workflow.js'
+import {openScanIn,scanTargets,registerWorkflowReceiver} from '../../shared/workflow.js'
 import {review} from './review.js'
 import {cameraFeedback} from './live-frame.js'
 import {findPaper} from './edges.js'
@@ -134,3 +134,5 @@ $('save').onclick=()=>startExport(null)
 for(const button of document.querySelectorAll('[data-workflow]'))button.onclick=()=>startExport(button.dataset.workflow)
 
 controlsUpdate()
+
+registerWorkflowReceiver('document-scanner',()=>!pages.length&&!busy&&!stream,async file=>{await run(async()=>{stop();await add(await decode(file));say('Image added. Adjust corners or add another page.')});return pages.length===1})

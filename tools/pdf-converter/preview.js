@@ -1,8 +1,12 @@
 import {openPdf} from './convert.js'
+import { mountResultActions } from '../../shared/workflow-results.js'
 const $=id=>document.getElementById(id)
 const node=(tag,cls)=>Object.assign(document.createElement(tag),cls?{className:cls}:{})
 export function converterPreview(){
  let selected,task,doc,page=1,count=0,zoom=100,result,token=0,renderToken=0,urls=[],loading=false,mode='original'
+ const resultHost=node('span','converter-open-with');$('preview-download').after(resultHost)
+ const currentImage=()=>{if(!result)return null;if(['jpg','png'].includes(result.ext))return new File([result.blob],result.name,{type:result.blob.type});if(result.ext!=='zip'||mode==='original')return null;const p=result.previews.find(x=>x.source===page),blob=p?.blob;if(!blob||!['image/jpeg','image/png'].includes(blob.type))return null;return new File([blob],result.base+'-page-'+String(page).padStart(3,'0')+'.'+(blob.type==='image/jpeg'?'jpg':'png'),{type:blob.type})}
+ const resultActions=mountResultActions(resultHost,{source:'pdf-converter',file:currentImage,status:msg=>{$('status').classList.remove('sr-only');$('status').textContent=msg}})
  const releaseUrls=()=>{urls.forEach(u=>URL.revokeObjectURL(u));urls=[]}
  const imgFrom=(blob)=>{const im=node('img','preview-image');const u=URL.createObjectURL(blob);urls.push(u);im.src=u;im.alt='Converted page';return im}
  function blank(target,message){target.replaceChildren(node('p','preview-empty'));target.firstChild.textContent=message}
@@ -30,6 +34,7 @@ export function converterPreview(){
   $('zoom-label').textContent=zoom+'%';$('zoom-in').disabled=zoom>=200;$('zoom-out').disabled=zoom<=75
   $('preview-name').textContent=selected?.file.name||'Choose a PDF'
   const download=$('preview-download');download.hidden=!result;if(result){download.href=result.url;download.download=result.name;download.textContent='Download '+({docx:'Word',xlsx:'Excel',pptx:'PowerPoint',txt:'text',jpg:'JPG',png:'PNG',zip:'ZIP'}[result.ext||result.name.split('.').at(-1)]||'file')}else download.removeAttribute('href')
+  resultActions.refresh()
   const note=$('preview-note')||document.querySelector('.preview-note')
   if(note){
    note.hidden=!result||mode==='original'
