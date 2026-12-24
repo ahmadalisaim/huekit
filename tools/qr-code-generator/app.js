@@ -1,7 +1,9 @@
 import {payload,matrix,inks,render} from './engine.js'
 const $=s=>document.querySelector(s), form=$('#qr-form'),canvas=$('#qr-output'),status=$('#status'),png=$('#png'),svg=$('#svg')
 let current=null,timer
-function reset(message){current=null;png.disabled=svg.disabled=true;canvas.hidden=true;canvas.width=canvas.height=1;$('#empty').hidden=false;status.textContent=message}
+function resetLink(a){if(a.hasAttribute('href'))URL.revokeObjectURL(a.href);a.removeAttribute('href');a.setAttribute('aria-disabled','true')}
+function setLink(a,blob){resetLink(a);if(!blob)return;a.href=URL.createObjectURL(blob);a.setAttribute('aria-disabled','false')}
+function reset(message){current=null;resetLink(png);resetLink(svg);canvas.hidden=true;canvas.width=canvas.height=1;$('#empty').hidden=false;status.textContent=message}
 function update(){
   const data=Object.fromEntries(new FormData(form));data.hidden=form.elements.hidden.checked
   try{
@@ -12,7 +14,7 @@ function update(){
     const ctx=canvas.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,size,size);ctx.fillStyle=ink
     for(const [x,y,w] of lines)ctx.fillRect(x*scale,y*scale,w*scale,scale)
     current=output;canvas.hidden=false;$('#empty').hidden=true
-    status.textContent='Ready to scan · '+size+' × '+size+' px';png.disabled=svg.disabled=false
+    status.textContent='Ready to scan · '+size+' × '+size+' px';setLink(svg,new Blob([output.svg],{type:'image/svg+xml'}));canvas.toBlob(blob=>{if(current===output)setLink(png,blob)},'image/png')
   }catch(e){reset(e instanceof Error?e.message:'This content does not fit. Try shortening it.')}
 }
 function refresh(){
@@ -21,9 +23,6 @@ function refresh(){
   $('#password-label').hidden=form.elements.security.value==='nopass'
   reset('Preparing preview…');timer=setTimeout(update,160)
 }
-function download(blob,extension){if(!blob)return;const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='huekit-qr.'+extension;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000)}
-png.onclick=()=>{if(current)canvas.toBlob(b=>download(b,'png'),'image/png')}
-svg.onclick=()=>{if(current)download(new Blob([current.svg],{type:'image/svg+xml'}),'svg')}
 form.addEventListener('submit',e=>e.preventDefault());form.addEventListener('input',refresh);form.addEventListener('change',refresh)
 window.addEventListener('pagehide',()=>{clearTimeout(timer);form.reset();reset('Enter your content to see a code.')})
 window.addEventListener('pageshow',refresh);refresh()

@@ -33,7 +33,7 @@ try {
   page.on('pageerror',e=>errors.push(e.message));page.on('request',r=>requests.push(r.url()))
   await page.goto(target.href,{waitUntil:'domcontentloaded'});await page.addScriptTag({path:decoder})
   const at=n=>page.locator('[name="'+n+'"]'),sel=(n,v)=>at(n).selectOption(v),fill=(n,v)=>at(n).fill(v)
-  const ready=()=>page.waitForFunction(()=>!document.querySelector('#png').disabled)
+  const ready=()=>page.waitForFunction(()=>document.querySelector('#png').hasAttribute('href'))
   const decode=async()=>{await ready();return page.evaluate(()=>{const c=document.querySelector('#qr-output'),data=c.getContext('2d').getImageData(0,0,c.width,c.height);return window.jsQR(data.data,data.width,data.height)?.data})}
   for(const dark of [false,true]){
    if(dark)await page.locator('#theme').click()
@@ -51,7 +51,7 @@ try {
    const val=await page.evaluate(async({ext,bytes})=>{const img=new Image();img.src='data:image/'+(ext==='png'?'png':'svg+xml')+';base64,'+bytes;await img.decode();const c=document.createElement('canvas');c.width=img.width;c.height=img.height;const g=c.getContext('2d');g.drawImage(img,0,0);const pix=g.getImageData(0,0,c.width,c.height);return window.jsQR(pix.data,pix.width,pix.height)?.data},{ext,bytes:buf.toString('base64')})
    assert.equal(val,'Download проверка')
   }
-  await fill('text','x'.repeat(1400));await page.getByText('Too much content',{exact:false}).waitFor();assert.ok(await page.locator('#png').isDisabled())
+  await fill('text','x'.repeat(1400));await page.getByText('Too much content',{exact:false}).waitFor();assert.equal(await page.locator('#png').getAttribute('href'),null);assert.equal(await page.locator('#png').getAttribute('aria-disabled'),'true')
   assert.deepEqual(errors,[]);assert.ok(requests.every(url=>url.startsWith(home.origin+'/')||url.startsWith('data:')||url.startsWith('blob:')))
   await page.close()
  }
