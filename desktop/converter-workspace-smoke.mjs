@@ -14,12 +14,29 @@ export async function nativeConverter({pane,page,exported,dest,theme}){
  const cdp=await page.context().newCDPSession(page);
  const help=async(state)=>{
   assert.equal(await pane.locator('body').getAttribute('data-state'),state);
-  const selector=state==='empty'?'#drop-zone>#help':'.file-title>#help';
-  assert.equal(await pane.locator(selector).count(),1);assert(!await pane.locator('body>header').isVisible());
-  await pane.locator('#help-toggle').click();assert(await pane.locator('#help-panel').isVisible());for(const link of await pane.locator('#help-panel a').all()){assert(await link.isVisible());assert(await pane.evaluate(async url=>{const r=await fetch(url);return r.ok && /licen[sc]e|copyright/i.test(await r.text())},await link.getAttribute('href')));}await pane.locator('#help-panel .pop-close').click();
-  assert(await pane.locator('#help').evaluate(el=>{const a=el.getBoundingClientRect(),b=el.parentElement.getBoundingClientRect();return a.top>=b.top-1&&a.bottom<=b.bottom+1&&a.left>=b.left-1&&a.right<=b.right+1}));
+  const trigger=page.locator('.hk-top .hk-switch-tools + #hk-converter-help'),panel=page.locator('#hk-converter-help-panel');
+  assert.equal(await trigger.count(),1);assert(!await pane.locator('body>header').isVisible());assert(!await pane.locator('#help-toggle').isVisible());
+  assert(await trigger.evaluate(el=>{const a=el.getBoundingClientRect(),b=document.querySelector('.hk-top').getBoundingClientRect(),s=el.previousElementSibling.getBoundingClientRect();return a.top>=b.top-1&&a.bottom<=b.bottom+1&&a.left>=s.right&&a.right<=b.right+1&&Math.abs((a.top+a.bottom)-(s.top+s.bottom))<=2}));
+  await trigger.click();assert(await panel.isVisible());assert(await panel.evaluate(e=>{const r=e.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth+1&&r.top>=0&&r.bottom<=innerHeight+1}));
+  for(const link of await panel.locator('a').all()){assert(await link.isVisible());assert(await page.evaluate(async url=>{const r=await fetch(url);return r.ok && /licen[sc]e|copyright/i.test(await r.text())},await link.getAttribute('href')))}
+  await panel.locator('.hk-help-close').click();
+  assert(await pane.locator('html').evaluate(e=>e.scrollWidth<=innerWidth+1));
+  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+  if(state==='loaded'){
+   assert(!await pane.locator('#settings-summary').isVisible());
+   assert.equal(await pane.locator('.workbar #settings-summary').count(),0);
+   const geometry=await pane.locator('#settings-toggle').evaluate(el=>{const a=el.getBoundingClientRect(),b=document.querySelector('#format-toggle').getBoundingClientRect(),c=document.querySelector('#run').getBoundingClientRect();return [Math.abs(a.height-b.height),Math.abs((a.top+a.bottom)-(b.top+b.bottom)),Math.abs((a.top+a.bottom)-(c.top+c.bottom))]});
+   assert(geometry.every(x=>x<=2),'Options toolbar alignment '+geometry);
+   await pane.locator('#settings-toggle').click();assert(await pane.locator('#settings-summary').isVisible());await pane.locator('#settings-panel .pop-close').click();
+  }
  };
- const helpMatrix=async(state)=>{for(const want of [true,false]){if((await theme.getAttribute('aria-pressed'))!==String(want))await theme.click();await pane.waitForFunction(v=>document.documentElement.classList.contains('dark')===v,want);await help(state);await cdp.send('Emulation.setDeviceMetricsOverride',{width:650,height:780,deviceScaleFactor:1,mobile:false});await pane.waitForFunction(()=>innerWidth<=820);await help(state);await cdp.send('Emulation.clearDeviceMetricsOverride')}};
+ const helpMatrix=async(state)=>{for(const want of [true,false]){
+  if((await theme.getAttribute('aria-pressed'))!==String(want))await theme.click();await pane.waitForFunction(v=>document.documentElement.classList.contains('dark')===v,want);
+  await help(state);
+  await page.getByRole('button',{name:'Collapse sidebar',exact:true}).click();await help(state);
+  await cdp.send('Emulation.setDeviceMetricsOverride',{width:650,height:780,deviceScaleFactor:1,mobile:false});await pane.waitForFunction(()=>innerWidth<=820);await help(state);
+  await cdp.send('Emulation.clearDeviceMetricsOverride');await page.getByRole('button',{name:'Expand sidebar',exact:true}).click();
+ }};
  await helpMatrix('empty');
  await pane.locator('#file').setInputFiles(file);
  await pane.locator('#original-paper canvas').waitFor();await helpMatrix('loaded');
