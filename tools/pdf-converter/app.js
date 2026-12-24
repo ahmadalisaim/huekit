@@ -16,6 +16,12 @@ function updatePreview(viewReady=false){
   const o=outputFor(selected)
   document.getElementById('add-files').setAttribute('aria-disabled',String(busy))
   document.body.dataset.state=!queue.length?'empty':o?'result':'loaded'
+  // The desktop already has a shell header. Reuse the same Help control in
+  // the upload card or file title instead of creating a second chrome row.
+  if(document.documentElement.classList.contains('converter-desktop')){
+    const target=queue.length?document.querySelector('.file-title'):$('drop-zone')
+    if($('help').parentElement!==target)target.append($('help'))
+  }
   preview.select(selected,o,viewReady)
   document.getElementById('files-toggle').firstChild.textContent='Files ('+queue.length+')'
   $('run').hidden=!!o&&!busy

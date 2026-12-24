@@ -229,3 +229,13 @@ body:has(#file:disabled) #add-files{opacity:.55;cursor:default;pointer-events:no
   #files .file-select{flex:1 1 50%;max-width:calc(100% - 64px)}
   #files li[data-status=ready] .state{margin-left:auto}
 }
+/* Desktop Help belongs to the existing workspace, never an extra header. */
+html.converter-desktop body[data-state]>header{display:none!important}
+.converter-desktop #drop-zone{position:relative}
+.converter-desktop #drop-zone>#help{position:absolute;inset:30px 30px auto auto;z-index:1}
+.converter-desktop .file-title>#help{flex:none}
+.converter-desktop #help-toggle{width:32px;min-height:32px;border-color:var(--edge);background:var(--surface);color:var(--quiet);border-radius:8px;font-size:.95rem;font-weight:650}
+.converter-desktop #help-toggle:hover{color:var(--accent);border-color:var(--accent)}
+@media(max-width:500px){
+  .converter-desktop #drop-zone>#help{inset:20px 20px auto auto}
+}

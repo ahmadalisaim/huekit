@@ -101,12 +101,12 @@ export function converterPreview(){
   const changed=q!==selected,previous=result,newResult=!!o&&o!==result;result=o
   if(!changed){
    if(viewReady===true&&o){page=o.previews[0]?.source||page;setMode('converted');await redraw();return}
-   if(viewReady==='file'){page=1;setMode(o?'converted':'original');await redraw();return}
+   if(viewReady==='file'){page=1;setMode('original');await redraw();return}
    if(previous&&!o){setMode('original');await redraw();return}
-   if(newResult){if(!o.previews.some(p=>p.source===page))page=o.previews[0]?.source||page;setMode('converted');await redraw();return}
+   if(newResult){setMode('original');buttons();return}
    buttons();return
   }
-  selected=q;page=viewReady===true&&o?o.previews[0]?.source||1:1;count=0;doc=null;loading=!!q;setMode(o?'converted':'original');drawResult();renderToken++;const my=++token
+  selected=q;page=viewReady===true&&o?o.previews[0]?.source||1:1;count=0;doc=null;loading=!!q;setMode(viewReady===true&&o?'converted':'original');drawResult();renderToken++;const my=++token
   $('recommendation').textContent=q?'Inspecting the first few pages locally…':'Load a PDF for a layout recommendation.'
   blank($('original-paper'),q?'Opening local preview…':'Your original PDF will appear here.');buttons()
   const old=task;task=null;try{await old?.destroy()}catch{}
@@ -124,7 +124,7 @@ export function converterPreview(){
  $('prev-page').onclick=()=>{if(page>1){page--;redraw()}};$('next-page').onclick=()=>{if(page<count){page++;redraw()}}
  $('zoom-in').onclick=()=>{zoom=Math.min(200,zoom+25);redraw()};$('zoom-out').onclick=()=>{zoom=Math.max(75,zoom-25);redraw()}
  if($('fit-page'))$('fit-page').onclick=()=>{zoom=100;redraw()}
- for(const tab of document.querySelectorAll('[data-preview]'))tab.onclick=()=>{setMode(tab.dataset.preview);requestAnimationFrame(redraw)}
+ for(const tab of document.querySelectorAll('[data-preview]'))tab.onclick=()=>{if(tab.dataset.preview!=='original'&&result&&!result.previews.some(p=>p.source===page))page=result.previews[0]?.source||page;setMode(tab.dataset.preview);requestAnimationFrame(redraw)}
  let resizeTimer;window.addEventListener('resize',()=>{clearTimeout(resizeTimer);resizeTimer=setTimeout(redraw,150)})
  setMode('original')
  return {select,clear:()=>{result=null;setMode('original');redraw()}}
