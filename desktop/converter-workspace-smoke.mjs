@@ -59,7 +59,7 @@ export async function nativeConverter({pane,page,exported,dest,theme}){
   await pane.locator('#ocr').check();await convert()
   out=unzipSync(await download());xml=strFromU8(out['word/document.xml'])
   assert.match(xml,/SCAN/);assert.match(xml,/4821/);assert.match(await pane.locator('#files .file-note').textContent(),/recognized using English OCR/)
-  assert.equal(await pane.locator('#comparison').getAttribute('data-mode'),'original');assert.match(await pane.locator('#source-page').textContent(),/1 \/ 3/);await pane.locator('[data-preview=converted]').click();assert.match(await pane.locator('#source-page').textContent(),/2 \/ 3/);assert.match(await pane.locator('#converted-paper').textContent(),/4821/)
+  assert.equal(await pane.locator('#comparison').getAttribute('data-mode'),'original');assert.match(await pane.locator('#source-page').textContent(),/1 \/ 3/);await pane.locator('[data-preview=converted]').click();await pane.waitForFunction(()=>document.querySelector('#source-page').textContent==='Source page 2 / 3',null,{timeout:5000});assert.match(await pane.locator('#source-page').textContent(),/2 \/ 3/);assert.match(await pane.locator('#converted-paper').textContent(),/4821/)
   if(await pane.locator('[data-preview=original]').isVisible()){assert.equal(await pane.locator('.original-side').isVisible(),false);await pane.locator('[data-preview=original]').click();await pane.locator('#original-paper canvas').waitFor();assert.match(await pane.locator('#source-page').textContent(),/2 \/ 3/)}
 
  const artifacts=process.env.CONVERTER_NATIVE_ARTIFACTS;
