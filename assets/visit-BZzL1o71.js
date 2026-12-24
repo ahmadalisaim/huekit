@@ -1,0 +1,1 @@
+import{i as e}from"./discovery-DhvK0cDf.js";if(window.top===window){let t=location.pathname.match(/\/tools\/([a-z0-9-]+)(?:\/|$)/)?.[1];t&&e(t)}
