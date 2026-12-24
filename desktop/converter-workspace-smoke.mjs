@@ -11,9 +11,18 @@ export async function nativeConverter({pane,page,exported,dest,theme}){
 
  pane.setDefaultTimeout?.(90000);
  assert(await pane.locator('#start').isVisible());assert(!await pane.locator('#workspace').isVisible());
- await pane.locator('#help-toggle').click();assert(await pane.locator('#help-panel').isVisible());for(const link of await pane.locator('#help-panel a').all()){assert(await link.isVisible());assert(await pane.evaluate(async url=>{const r=await fetch(url);return r.ok && /licen[sc]e|copyright/i.test(await r.text())},await link.getAttribute('href')));}await pane.locator('#help-panel .pop-close').click();
+ const cdp=await page.context().newCDPSession(page);
+ const help=async(state)=>{
+  assert.equal(await pane.locator('body').getAttribute('data-state'),state);
+  const selector=state==='empty'?'#drop-zone>#help':'.file-title>#help';
+  assert.equal(await pane.locator(selector).count(),1);assert(!await pane.locator('body>header').isVisible());
+  await pane.locator('#help-toggle').click();assert(await pane.locator('#help-panel').isVisible());for(const link of await pane.locator('#help-panel a').all()){assert(await link.isVisible());assert(await pane.evaluate(async url=>{const r=await fetch(url);return r.ok && /licen[sc]e|copyright/i.test(await r.text())},await link.getAttribute('href')));}await pane.locator('#help-panel .pop-close').click();
+  assert(await pane.locator('#help').evaluate(el=>{const a=el.getBoundingClientRect(),b=el.parentElement.getBoundingClientRect();return a.top>=b.top-1&&a.bottom<=b.bottom+1&&a.left>=b.left-1&&a.right<=b.right+1}));
+ };
+ const helpMatrix=async(state)=>{for(const want of [true,false]){if((await theme.getAttribute('aria-pressed'))!==String(want))await theme.click();await pane.waitForFunction(v=>document.documentElement.classList.contains('dark')===v,want);await help(state);await cdp.send('Emulation.setDeviceMetricsOverride',{width:650,height:780,deviceScaleFactor:1,mobile:false});await pane.waitForFunction(()=>innerWidth<=820);await help(state);await cdp.send('Emulation.clearDeviceMetricsOverride')}};
+ await helpMatrix('empty');
  await pane.locator('#file').setInputFiles(file);
- await pane.locator('#original-paper canvas').waitFor();
+ await pane.locator('#original-paper canvas').waitFor();await helpMatrix('loaded');
 
  const run=pane.locator('#run');const settings=async()=>{if(!(await pane.locator('#settings-panel').isVisible()))await pane.locator('#settings-toggle').click()};
  const close=async()=>{const btn=pane.locator('.pop-panel:popover-open .pop-close');if(await btn.count())await btn.click()};
@@ -23,7 +32,7 @@ export async function nativeConverter({pane,page,exported,dest,theme}){
   let out=unzipSync(await download());let xml=strFromU8(out['word/document.xml'])
   assert.match(xml,/Native text and table/);assert.match(xml,/<w:tbl>/);assert.equal((xml.match(/<w:sectPr>/g)||[]).length,2);assert.equal(Object.keys(out).filter(k=>k.startsWith('word/media/')).length,1)
   assert.match(await pane.locator('#files .file-note').textContent(),/kept as pictures/)
-  assert.equal(await pane.locator('#comparison').getAttribute('data-mode'),'converted')
+  assert.equal(await pane.locator('#comparison').getAttribute('data-mode'),'original');assert.match(await pane.locator('#source-page').textContent(),/1 \/ 3/);await pane.locator('#original-paper canvas').waitFor();await pane.locator('[data-preview=converted]').click();await pane.locator('#converted-paper .word-grid').waitFor()
   if(await pane.locator('[data-preview=compare]').isVisible()){await pane.locator('[data-preview=compare]').click();await pane.locator('#original-paper canvas').waitFor();await pane.locator('#converted-paper .word-grid').waitFor();await pane.locator('[data-preview=converted]').click()}
   assert.equal(await pane.locator('#converted-paper .word-grid').isVisible(),true)
   await pane.locator('#next-page').click();assert.match(await pane.locator('#converted-paper').textContent(),/not included/)
@@ -33,13 +42,13 @@ export async function nativeConverter({pane,page,exported,dest,theme}){
   await pane.locator('#ocr').check();await convert()
   out=unzipSync(await download());xml=strFromU8(out['word/document.xml'])
   assert.match(xml,/SCAN/);assert.match(xml,/4821/);assert.match(await pane.locator('#files .file-note').textContent(),/recognized using English OCR/)
-  assert.match(await pane.locator('#source-page').textContent(),/2 \/ 3/);assert.match(await pane.locator('#converted-paper').textContent(),/4821/)
+  assert.equal(await pane.locator('#comparison').getAttribute('data-mode'),'original');assert.match(await pane.locator('#source-page').textContent(),/1 \/ 3/);await pane.locator('[data-preview=converted]').click();assert.match(await pane.locator('#source-page').textContent(),/2 \/ 3/);assert.match(await pane.locator('#converted-paper').textContent(),/4821/)
   if(await pane.locator('[data-preview=original]').isVisible()){assert.equal(await pane.locator('.original-side').isVisible(),false);await pane.locator('[data-preview=original]').click();await pane.locator('#original-paper canvas').waitFor();assert.match(await pane.locator('#source-page').textContent(),/2 \/ 3/)}
 
  const artifacts=process.env.CONVERTER_NATIVE_ARTIFACTS;
  if(artifacts){await fs.mkdir(artifacts,{recursive:true});for(const want of [true,false]){if((await theme.getAttribute('aria-pressed'))!==String(want))await theme.click();await pane.waitForFunction(v=>document.documentElement.classList.contains('dark')===v,want);await pane.evaluate(()=>{window.scrollTo(0,0);document.querySelector('#comparison').scrollIntoView({block:'start'});});await page.screenshot({path:path.join(artifacts,want?'dark.png':'light.png')});}}
  await settings();await pane.locator('#range').fill('4');await close();await run.click();await pane.waitForFunction(()=>!document.querySelector('#run').disabled);assert.equal(await pane.locator('body[data-state=result]').isVisible(),false);assert.match(await pane.locator('#status').textContent(),/Page range/);
  const five=await PDFDocument.create();for(let i=1;i<=5;i++)five.addPage().drawText('Marker PAGE '+i);await pane.locator('#file').setInputFiles({name:'five-pages.pdf',mimeType:'application/pdf',buffer:Buffer.from(await five.save())});await settings();await pane.locator('#range').fill('3-5');await close();await run.click();await pane.waitForFunction(()=>!document.querySelector('#run').disabled);await pane.locator('#files-toggle').click();await pane.locator('#queue-panel').waitFor();assert.match(await pane.locator('#files .file-note').textContent(),/range/i);await pane.locator('#files .result-view').click();const ranged=strFromU8(unzipSync(await download())['word/document.xml']);for(const n of [3,4,5])assert(ranged.includes('Marker PAGE '+n));assert(!ranged.includes('Marker PAGE 2'));
- const cdp=await page.context().newCDPSession(page);await cdp.send('Emulation.setDeviceMetricsOverride',{width:650,height:780,deviceScaleFactor:1,mobile:false});await pane.waitForFunction(()=>innerWidth<=820);await pane.locator('[data-preview=original]').click();await pane.locator('#original-paper canvas').waitFor();assert(!await pane.locator('[data-preview=compare]').isVisible());await pane.locator('[data-preview=converted]').click();assert(await pane.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+1));await cdp.send('Emulation.clearDeviceMetricsOverride');await cdp.detach();
+ await cdp.send('Emulation.setDeviceMetricsOverride',{width:650,height:780,deviceScaleFactor:1,mobile:false});await pane.waitForFunction(()=>innerWidth<=820);await pane.locator('[data-preview=original]').click();await pane.locator('#original-paper canvas').waitFor();assert(!await pane.locator('[data-preview=compare]').isVisible());await pane.locator('[data-preview=converted]').click();assert(await pane.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+1));await cdp.send('Emulation.clearDeviceMetricsOverride');await cdp.detach();
  console.log('PASS packaged comparison workspace: actual mixed Word download, synchronized page selection, range and local OCR, invalidation/remediation, both themes, manual download.');
 }
