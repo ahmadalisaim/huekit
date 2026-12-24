@@ -128,26 +128,33 @@ function gridGeometry(group,starts,right,left,rules){
 }
 function table(group,right,starts,left,rules,explicit){
   const geometry=explicit||gridGeometry(group,starts,right,left,rules),boundaries=geometry.boundaries,tableStart=boundaries[0]
-  const widths=boundaries.map((x,i)=>tw(Math.max(8,(boundaries[i+1]??geometry.right)-x)))
+  const widths=boundaries.map((x,i)=>tw(Math.max(explicit?1:8,(boundaries[i+1]??geometry.right)-x)))
   const border=['top','left','bottom','right','insideH','insideV'].map(k=>'<w:'+k+' w:val="single" w:sz="4" w:space="0" w:color="707070"/>').join('')
-  const cellBorders=i=>{const left=geometry.hidden[i],right=geometry.hidden[i+1];return left||right?'<w:tcBorders>'+(left?'<w:left w:val="nil"/>':'')+(right?'<w:right w:val="nil"/>':'')+'</w:tcBorders>':''}
+  const cellBorders=(start,count)=>{const left=geometry.hidden[start],right=geometry.hidden[start+count];return left||right?'<w:tcBorders>'+(left?'<w:left w:val="nil"/>':'')+(right?'<w:right w:val="nil"/>':'')+'</w:tcBorders>':''}
   const margins='<w:tblCellMar><w:top w:w="0" w:type="dxa"/><w:left w:w="60" w:type="dxa"/><w:bottom w:w="0" w:type="dxa"/><w:right w:w="60" w:type="dxa"/></w:tblCellMar>'
   const rowProperties=r=>explicit?'<w:trPr><w:trHeight w:hRule="atLeast" w:val="'+tw(r.height)+'"/></w:trPr>':''
-  const cellAlignment=(c,i)=>{
+  const cellAlignment=(c,start,count)=>{
     if(!explicit||!c.length)return ''
-    const x=boundaries[i],right=boundaries[i+1]??geometry.right,lines=[]
+    const x=boundaries[start],right=boundaries[start+count]??geometry.right,lines=[]
     for(const p of c){if(!lines.length||p.breakBefore)lines.push({l:p.x,r:p.end});else lines.at(-1).r=Math.max(lines.at(-1).r,p.end)}
     const close=(a,b)=>Math.abs(a-b)<=Math.min(5,(right-x)*.1)
     const jc=lines.every(l=>close((l.r+l.l)/2,(right+x)/2))?'center':lines.every(l=>close(l.r,right)&&l.l>x+5)?'right':'left'
     return '<w:jc w:val="'+jc+'"/>'
   }
   const cellSpacing=c=>explicit&&c.length?' w:line="'+tw(1.05*c.reduce((n,p)=>Math.max(n,p.size),0))+'" w:lineRule="exact"':''
-  return '<w:tbl><w:tblPr><w:tblW w:type="dxa" w:w="'+widths.reduce((a,b)=>a+b,0)+'"/><w:jc w:val="left"/><w:tblInd w:type="dxa" w:w="'+tw(tableStart-left)+'"/><w:tblBorders>'+border+'</w:tblBorders><w:tblLayout w:type="fixed"/>'+(explicit?margins.replaceAll('w:w="60"','w:w="20"'):margins)+'</w:tblPr><w:tblGrid>'+widths.map(w=>'<w:gridCol w:w="'+w+'"/>').join('')+'</w:tblGrid>'+group.map(r=>'<w:tr>'+rowProperties(r)+r.cs.map((c,i)=>'<w:tc><w:tcPr><w:tcW w:type="dxa" w:w="'+widths[i]+'"/>'+cellBorders(i)+'<w:vAlign w:val="'+(explicit?'center':'top')+'"/></w:tcPr><w:p><w:pPr><w:spacing w:before="0" w:after="0"'+cellSpacing(c)+'/>'+cellAlignment(c,i)+'</w:pPr>'+runs(c)+'</w:p></w:tc>').join('')+'</w:tr>').join('')+'</w:tbl>'
+  const cell=(c,i,r)=>{
+    const {start,count}=r.spans?.[i]||{start:i,count:1},width=widths.slice(start,start+count).reduce((a,b)=>a+b,0),fill=r.fills?.[i]
+    const shading=/^[a-f0-9]{6}$/i.test(fill||"")?'<w:shd w:val="clear" w:color="auto" w:fill="'+fill+'"/>' : ""
+    return '<w:tc><w:tcPr><w:tcW w:type="dxa" w:w="'+width+'"/>'+(count>1?'<w:gridSpan w:val="'+count+'"/>':'')+cellBorders(start,count)+shading+'<w:vAlign w:val="'+(explicit?'center':'top')+'"/></w:tcPr><w:p><w:pPr><w:spacing w:before="0" w:after="0"'+cellSpacing(c)+'/>'+cellAlignment(c,start,count)+'</w:pPr>'+runs(c)+'</w:p></w:tc>'
+  }
+  return '<w:tbl><w:tblPr><w:tblW w:type="dxa" w:w="'+widths.reduce((a,b)=>a+b,0)+'"/><w:jc w:val="left"/><w:tblInd w:type="dxa" w:w="'+tw(tableStart-left)+'"/><w:tblBorders>'+border+'</w:tblBorders><w:tblLayout w:type="fixed"/>'+(explicit?margins.replaceAll('w:w="60"','w:w="20"'):margins)+'</w:tblPr><w:tblGrid>'+widths.map(w=>'<w:gridCol w:w="'+w+'"/>').join('')+'</w:tblGrid>'+group.map(r=>'<w:tr>'+rowProperties(r)+r.cs.map((c,i)=>cell(c,i,r)).join('')+'</w:tr>').join('')+'</w:tbl>'
 }
-export async function editablePage(page,content,pdf){
+
+export async function editablePage(page,content,pdf,options={}){
   const vp=page.getViewport({scale:1}),w=vp.width,h=vp.height
-  const items=content.items.filter(i=>typeof i.str==='string'&&i.str.trim()&&i.transform?.every(Number.isFinite))
-  const paint=await paints(page,items,pdf),fs=new Map()
+  const valid=i=>typeof i.str==='string'&&i.str.trim()&&i.transform?.every(Number.isFinite)
+  const items=content.items.filter(valid)
+  const paint=await paints(page,(options.originalItems||content.items).filter(valid),pdf),fs=new Map()
   // A scanned/rotated PDF can have a sideways baseline in the displayed page.
   // Read its dominant text direction upright, then reflow it on the displayed sheet.
   const votes=[0,0,0,0]
@@ -170,12 +177,17 @@ export async function editablePage(page,content,pdf){
   const left=clamp(xmin,0,w*.18),right=clamp(w-xmax,0,Math.min(left,w*.18))
   const top=clamp(rows.length?rows[0].y-rows[0].size:36,0,h*.25),bottom=Math.min(top,Math.max(0,h-(rows.at(-1)?.y??h)-3),h*.12)
   const margin={left,right,top,bottom}
-  let body='',prevY=top,cursor=top
+  let body='',prevY=top,cursor=top,nativeTableCount=0
   // Anchors come from complete, repeatedly aligned rows, not individual spaces.
   // Assign long/sparse cells to the established grid by run origin. This avoids
   // splitting a table when a long value reduces the gap to its next column.
   const rules=await verticalRules(page,pdf,logical,sx,sy)
   const ruled=await illustratedTables(page,pdf,logical,sx,sy,rows)
+  const positionAware=options.preservePositions||ruled.size
+  // Positioned paragraphs already include the source vertical whitespace.
+  // Do not reserve it again as a flow margin: Word can push a final page
+  // label onto a blank sheet after a native table.
+  if(positionAware)margin.bottom=0
   const match=(a,b)=>a.cs.length===b.cs.length&&a.cs.every((c,k)=>Math.abs(c[0].x-b.cs[k][0].x)<Math.max(6,b.size*.6))
   function mapRow(r,starts,sz){
     const tolerance=Math.max(9,sz*.65),cs=starts.map(()=>[])
@@ -229,24 +241,25 @@ export async function editablePage(page,content,pdf){
     if(drawn){
       const gap=drawn.top-cursor
       if(gap>1)body+='<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="'+tw(gap)+'" w:lineRule="exact"/></w:pPr></w:p>'
-      body+=table(drawn.group,w-right,[],left,[],drawn.geometry)
+      nativeTableCount++;body+=table(drawn.group,w-right,[],left,[],drawn.geometry)
       cursor=Math.max(cursor,drawn.top)+drawn.bottom-drawn.top;prevY=drawn.bottom;i=drawn.next;continue
     }
     const t=detect(i)
-    if(t){body+=table(t.group,w-right,t.starts,left,rules);prevY=t.group.at(-1).y;cursor=prevY;i=t.next;continue}
+    if(t){nativeTableCount++;body+=table(t.group,w-right,t.starts,left,rules);prevY=t.group.at(-1).y;cursor=prevY;i=t.next;continue}
     const center=Math.abs((r.x+r.end)/2-w/2)<Math.max(4,w*.012)&&r.end-r.x<w*.75
     const align=center?'center':r.x>w*.55&&Math.abs(r.end-(w-right))<8?'right':'left'
     const indent=align==='left'?Math.max(0,r.x-left):0
     const lineHeight=r.size*1.12
-    const gap=ruled.size?Math.max(0,r.y-r.size-cursor):clamp(r.y-prevY-r.size,0,h*.3)
+    const gap=positionAware?Math.max(0,r.y-r.size-cursor):clamp(r.y-prevY-r.size,0,h*.3)
     let inside=runs(r.a),last=r
     j=i+1
     // Merge consecutive compatible prose lines. Preserve each line's intentional break.
-    while(!ruled.size&&j<rows.length&&align==='left'&&r.cs.length===1&&rows[j].cs.length===1&&Math.abs(rows[j].size-r.size)<.4&&Math.abs(rows[j].x-r.x)<3&&rows[j].y-last.y<r.size*1.5&&rows[j].a[0].font.bold===r.a[0].font.bold){
+    while(!positionAware&&j<rows.length&&align==='left'&&r.cs.length===1&&rows[j].cs.length===1&&Math.abs(rows[j].size-r.size)<.4&&Math.abs(rows[j].x-r.x)<3&&rows[j].y-last.y<r.size*1.5&&rows[j].a[0].font.bold===r.a[0].font.bold){
       last=rows[j++];inside+='<w:r><w:br/></w:r>'+runs(last.a)
     }
-    body+='<w:p><w:pPr><w:spacing w:before="'+tw(gap)+'" w:after="0" w:line="'+(ruled.size?tw(lineHeight):240)+'" w:lineRule="'+(ruled.size?'exact':'auto')+'"/><w:ind w:left="'+tw(indent)+'"/><w:jc w:val="'+align+'"/></w:pPr>'+inside+'</w:p>'
+    body+='<w:p><w:pPr><w:spacing w:before="'+tw(gap)+'" w:after="0" w:line="'+(positionAware?tw(lineHeight):240)+'" w:lineRule="'+(positionAware?'exact':'auto')+'"/><w:ind w:left="'+tw(indent)+'"/><w:jc w:val="'+align+'"/></w:pPr>'+inside+'</w:p>'
     cursor+=gap+lineHeight;prevY=last.y;i=j
   }
-  return {w,h,margin,blank:!rows.length,body:body||'<w:p/>'}
+  const {ruledRegions,unmatchedRuledRegions}=ruled.diagnostics;const diagnostics={nativeTableCount,ruledRegions,unmatchedRuledRegions,ruledConfidence:unmatchedRuledRegions.length?'partial':ruledRegions.length?'high':'none',estimatedBodyHeight:Math.max(0,cursor-top)}
+  return {w,h,margin,blank:!rows.length,body:body||'<w:p/>',diagnostics}
 }

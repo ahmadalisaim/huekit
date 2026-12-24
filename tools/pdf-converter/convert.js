@@ -5,6 +5,8 @@ import {excel,lines,sheetCells} from './formats.js'
 import {editablePage} from './word-layout.js'
 import {packageWord} from './word-package.js'
 import {recoverPictures} from './word-pictures.js'
+import {analyzeWordGraphics} from './word-graphics.js'
+import {unsafeProseColumns} from './word-confidence.js'
 pdf.GlobalWorkerOptions.workerSrc=worker
 const mime={xlsx:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',pptx:'application/vnd.openxmlformats-officedocument.presentationml.presentation',txt:'text/plain;charset=utf-8',jpg:'image/jpeg',png:'image/png',zip:'application/zip'}
 function check(j){if(j.cancelled)throw Error('Cancelled.')}
@@ -54,7 +56,7 @@ async function raster(page,ext){
   }finally{c.width=c.height=1}
 }
 export async function convertFile(file,f,base,j,say){
-  let ext=f,blob,blank=0,total=0,itemCount=0,textLen=0,picturesSkipped=false,pictureCount=0,scanFallback=0,ocrPages=0,ocrErrors=0;const previews=[]
+  let ext=f,blob,blank=0,total=0,itemCount=0,textLen=0,pictureCount=0,scanFallback=0,ocrPages=0,ocrErrors=0;const previews=[],complexPages=[]
   try{
     say('Opening PDF.')
     const data=new Uint8Array(await file.arrayBuffer());check(j)
@@ -75,12 +77,32 @@ export async function convertFile(file,f,base,j,say){
         textLen+=items.reduce((sum,v)=>sum+(v.str?.length||0),0)
         if(itemCount>150000||textLen>2000000)throw Error('Too much text for a browser export. Try a shorter PDF.')
         if(f==='docx'){
-         let model=await editablePage(page,content,pdf)
-         if(model.blank){
-          blank++;scanFallback++;const {image}=await raster(page,'jpg'),vp=page.getViewport({scale:1});total+=image.size
+         let model,reason='',found=null
+         if(!scanned&&!ocr){
+          const graphics=await analyzeWordGraphics(page,content,pdf)
+          if(graphics.complex)reason='complex graphics'
+          const captured=new Set(graphics.regions.flatMap(r=>r.textIndices||[]))
+          const editable={...content,items:content.items.filter((_,idx)=>!captured.has(idx))}
+          if(!reason){
+           found=await recoverPictures(page,editable,pdf,graphics.regions);model=await editablePage(page,editable,pdf,{preservePositions:found.pictures.length>0,originalItems:content.items})
+           const diagnostics=model.diagnostics||{},ruled=diagnostics.ruledRegions||[]
+           if(diagnostics.unmatchedRuledRegions?.length||graphics.ruleRegions?.some(g=>!ruled.some(r=>Math.max(0,Math.min(g.r,r.r)-Math.max(g.x,r.x))*Math.max(0,Math.min(g.b,r.b)-Math.max(g.y,r.y))>=.5*(g.r-g.x)*(g.b-g.y))))reason='uncertain table layout'
+           else if(unsafeProseColumns(page,editable,pdf,ruled))reason='independent prose columns'
+           else if(Number.isFinite(diagnostics.estimatedBodyHeight)&&diagnostics.estimatedBodyHeight>model.h*1.12)reason='layout overflow'
+           if(!reason){
+            if(found.skipped)reason='overlapping or unsupported graphics'
+            else if(pictureCount+found.pictures.length>80||total+found.pictures.reduce((n,p)=>n+p.image.byteLength,0)>48*1024*1024)reason='too many separate graphics'
+            else if(model.blank&&found.pictures.length)model.blank=false
+           }
+          }
+         }else model=await editablePage(page,content,pdf)
+         if(reason||model.blank){
+          if(reason)complexPages.push(i);else{blank++;scanFallback++}
+          const {image}=await raster(page,'jpg'),vp=page.getViewport({scale:1});total+=image.size
           if(total>64*1024*1024)throw Error('The rendered pages exceed 64 MB. Try a shorter PDF.')
           model={image:new Uint8Array(await image.arrayBuffer()),w:vp.width,h:vp.height}
-         }else if(!ocr){const found=await recoverPictures(page,content,pdf);picturesSkipped||=found.skipped;model.pictures=[];for(const p of found.pictures){if(pictureCount>=80||total+p.image.byteLength>48*1024*1024){picturesSkipped=true;continue}model.pictures.push(p);pictureCount++;total+=p.image.byteLength}}
+         }else if(found){model.pictures=found.pictures;pictureCount+=found.pictures.length;total+=found.pictures.reduce((n,p)=>n+p.image.byteLength,0)}
+
          pages.push(model);previews.push({source:i,kind:model.image?'image':'word',model})
         }else{const row=lines(items,page.getViewport({scale:1}));if(!row.length)blank++;pages.push(row);previews.push({source:i,kind:f==='xlsx'?'sheet':'text',rows:f==='xlsx'?sheetCells(row):row})}
       }else{const {image,w,h}=await raster(page,f==='png'?'png':'jpg');total+=image.size
@@ -100,6 +122,6 @@ export async function convertFile(file,f,base,j,say){
     else if(f==='txt')blob=new Blob([pages.map(rows=>rows.map(r=>r.map(c=>c.s).join('\t')).join('\n')).join('\n\f\n')],{type:mime.txt})
     else if(f==='pptx')blob=await deck.write({outputType:'blob',compression:true})
     else if(chosen.length>1){ext='zip';blob=new Blob([zipSync(imgs,{level:0})],{type:mime.zip})}
-    check(j);return {blob,ext,base,previews,warning:[scanFallback?scanFallback+' scan page(s) kept as pictures (not editable).':blank?blank+' page(s) had no recognized text; those pages have no text in this export.':'',ocrPages?ocrPages+' scan page(s) recognized using English OCR. Review the text and layout; scan graphics may not be retained.':'',ocrErrors?'OCR could not read '+ocrErrors+' page(s).':'',picturesSkipped?'Some graphics could not be separated from their page. Choose Keep page appearance for full visual fidelity.':''].filter(Boolean).join(' ')}
+    check(j);return {blob,ext,base,previews,warning:[complexPages.length?'Complex layout: source page(s) '+complexPages.join(', ')+' preserved as full-page pictures (not editable).':'',scanFallback?scanFallback+' scan page(s) kept as pictures (not editable).':blank?blank+' page(s) had no recognized text; those pages have no text in this export.':'',ocrPages?ocrPages+' scan page(s) recognized using English OCR. Review the text and layout; scan graphics may not be retained.':'',ocrErrors?'OCR could not read '+ocrErrors+' page(s).':''].filter(Boolean).join(' ')}
   }finally{try{await j.task?.destroy()}catch{}j.task=null}
 }

@@ -6,10 +6,10 @@ function textBounds(content,vp,pdf){return content.items.filter(i=>i.str?.trim()
   const m=pdf.Util.transform(vp.transform,i.transform),len=Math.hypot(m[0],m[1])||1,width=Math.abs(i.width||0),x=m[4],y=m[5],dx=m[0]/len*width,dy=m[1]/len*width
   return bbox([[x-m[2]*.25,y-m[3]*.25],[x+dx-m[2]*.25,y+dy-m[3]*.25],[x+m[2],y+m[3]],[x+dx+m[2],y+dy+m[3]]])
 })}
-export async function recoverPictures(page,content,pdf){
+export async function recoverPictures(page,content,pdf,vectorRegions=[]){
   const vp=page.getViewport({scale:1}),text=textBounds(content,vp,pdf)
-  if(!text.length)return {pictures:[],skipped:false}
-  const O=pdf.OPS,boxes=[];let skipped=false
+  if(!text.length&&!vectorRegions.length)return {pictures:[],skipped:false}
+  const O=pdf.OPS,boxes=vectorRegions.map(({bbox:b})=>({...b,w:b.r-b.x,h:b.b-b.y}));let skipped=false
   try{
     const ops=await page.getOperatorList()
     if(ops.fnArray.length>200000)return {pictures:[],skipped:true}

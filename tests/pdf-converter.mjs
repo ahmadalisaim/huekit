@@ -22,7 +22,7 @@ try{for(const width of [1280,390,320]){
  page.on('pageerror',e=>errors.push(e.stack||e.message));page.on('request',r=>{if(/^https?:/.test(r.url())&&(new URL(r.url()).origin!==home.origin||r.method()!=='GET'))external.push([r.method(),r.url()])})
  await page.goto(home.href);await page.locator('#tool-search').fill('xlsx');await page.locator('#tool-grid').getByRole('link',{name:/PDF Converter/}).click()
  assert.equal(await page.title(),'PDF Converter | HueKit');assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
- await page.waitForFunction(()=>!document.querySelector('#file').disabled)
+ await page.waitForFunction(()=>document.querySelector('#file')&&!document.querySelector('#file').disabled)
  assert.equal(await page.locator('#run').isDisabled(),true)
  await page.locator('#file').setInputFiles(fixture)
  const pop=async(panel,toggle)=>{if(!await page.locator(panel).isVisible())await page.locator(toggle).click()}

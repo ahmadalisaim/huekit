@@ -135,8 +135,8 @@ $('run').onclick=async()=>{
     }
     if(j.cancelled){for(const q of queue)if(q.state==='Queued'||q.state==='Converting')q.state='Stopped';say('Stopped. '+outputs.length+' file(s) ready.')}
     else if(queue.length===1){
-      $('status').classList.toggle('sr-only',outputs.length>0);say(outputs[0]?outputs[0].name+' is ready to download.':firstError)
-    }else say(outputs.length+' of '+queue.length+' files ready.'+(failed?' '+failed+' could not be converted.':'')+(zipNote?' '+zipNote:''))
+      $('status').classList.toggle('sr-only',outputs.length>0&&!outputs[0].warning);say(outputs[0]?outputs[0].name+' is ready to download.'+(outputs[0].warning?' '+outputs[0].warning:''):firstError)
+    }else say(outputs.length+' of '+queue.length+' files ready.'+(failed?' '+failed+' could not be converted.':'')+(outputs.some(o=>o.warning)?' Some files have layout notes; open Files to review.':'')+(zipNote?' '+zipNote:''))
   }finally{try{await j.ocrSession?.close()}catch{}busy=false;job=null;refresh()}
 }
 // The batch picker lives outside the upload screen; make its label operable

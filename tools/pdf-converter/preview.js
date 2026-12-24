@@ -78,7 +78,7 @@ export function converterPreview(){
    for(const col of cols){const c=node('col');c.style.width=(Number(attr(col,'w'))/20)+'px';cg.append(c)}
    t.style.width=cols.reduce((a,c)=>a+Number(attr(c,'w'))/20,0)+'px';t.style.marginLeft=Number(attr(prop(pr,'tblInd'),'w'))/20+'px';t.append(cg)
    for(const row of kids(e,'tr')){const tr=t.insertRow();const h=attr(prop(prop(row,'trPr'),'trHeight'),'val');if(h)tr.style.height=Number(h)/20+'px'
-    for(const cell of kids(row,'tc')){const td=tr.insertCell();const v=attr(prop(prop(cell,'tcPr'),'vAlign'),'val');if(v==='center')td.style.verticalAlign='middle';for(const p of kids(cell,'p'))td.append(paragraph(p))}}
+    for(const cell of kids(row,'tc')){const td=tr.insertCell(),pr=prop(cell,'tcPr'),span=Number(attr(prop(pr,'gridSpan'),'val'));if(Number.isInteger(span)&&span>1&&span<=64)td.colSpan=span;const v=attr(prop(pr,'vAlign'),'val'),fill=attr(prop(pr,'shd'),'fill');if(v==='center')td.style.verticalAlign='middle';if(/^[a-f0-9]{6}$/i.test(fill||''))td.style.backgroundColor='#'+fill;for(const p of kids(cell,'p'))td.append(paragraph(p))}}
    return t
   }
   for(const e of xml.documentElement.children){if(e.localName==='p')paper.append(paragraph(e));if(e.localName==='tbl')paper.append(table(e))}
