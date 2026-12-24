@@ -8,13 +8,13 @@
   <meta name="description" content="Convert a PDF to Word, Excel, PowerPoint, text or images on your device.">
   <title>PDF Converter | HueKit</title>
   <link rel="icon" href="../../hub-mark.svg">
-  <script type="module" crossorigin src="../../assets/pdfConverter-CXAhqSwP.js"></script>
+  <script type="module" crossorigin src="../../assets/pdfConverter-cjmnFsup.js"></script>
   <link rel="modulepreload" crossorigin href="../../assets/modulepreload-polyfill-BonPLR5H.js">
   <link rel="modulepreload" crossorigin href="../../assets/hub-theme-B4RDd-eF.js">
   <link rel="modulepreload" crossorigin href="../../assets/rolldown-runtime-DUjHZjTj.js">
   <link rel="modulepreload" crossorigin href="../../assets/pdf.worker.min-BhEqWwv3.js">
   <link rel="modulepreload" crossorigin href="../../assets/preload-helper-R788qrqa.js">
-  <link rel="stylesheet" crossorigin href="../../assets/pdfConverter-DMfbLV_z.css">
+  <link rel="stylesheet" crossorigin href="../../assets/pdfConverter-BG2MIktw.css">
   <link rel="stylesheet" crossorigin href="../../assets/tool-theme-J45-8v_C.css">
 </head>
 <body data-state="empty"><script>if(window.parent!==window&&new URLSearchParams(location.search).get("desktop-pane")==="1")document.documentElement.classList.add("converter-desktop")</script>
@@ -49,7 +49,7 @@
     <button id="format-toggle" type="button" class="popover-trigger format-trigger" popovertarget="format-panel" aria-haspopup="dialog"><span class="fmt-icon word-icon" id="format-icon" aria-hidden="true">W</span><span id="format-name">Word</span><i class="chevron" aria-hidden="true"></i></button>
     <div class="option-group">
       <button id="settings-toggle" type="button" class="popover-trigger" popovertarget="settings-panel" aria-haspopup="dialog"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/><circle cx="8" cy="6" r="2" fill="currentColor"/><circle cx="16" cy="12" r="2" fill="currentColor"/><circle cx="10" cy="18" r="2" fill="currentColor"/></svg>Options<i class="chevron" aria-hidden="true"></i></button>
-      <small id="settings-summary">Editable layout &middot; All pages</small>
+
     </div>
     <div class="actions">
       <button id="run" class="primary" disabled>Convert PDFs</button>
@@ -92,6 +92,7 @@
 </section>
 <section class="pop-panel box settings" id="settings-panel" popover role="dialog" aria-labelledby="settings-title">
   <div class="pop-top"><h2 id="settings-title">Conversion options</h2><button class="pop-close icon-button" type="button" popovertarget="settings-panel" popovertargetaction="hide" aria-label="Close options">×</button></div>
+  <p id="settings-summary" aria-live="polite">Editable layout &middot; All pages</p>
   <fieldset id="word-settings" aria-describedby="hint"><legend>Word layout</legend><div class="word-options"><label><input id="word-editable" name="word-mode" type="radio" value="editable" checked><span>Editable layout</span></label><label><input id="word-appearance" name="word-mode" type="radio" value="appearance"><span>Keep page appearance</span></label></div></fieldset>
   <p id="hint"></p>
   <div class="recommend"><strong>Suggested layout</strong><p id="recommendation">Load a PDF for a layout recommendation.</p></div>
