@@ -45,12 +45,16 @@ art.drawImage(await rasterDoc.embedPng(Buffer.from(png,'base64')),{x:0,y:0,width
  centered('Review completed',306,224,9);centered('Example data only',306,235,9)
  const illustrated=await wrap(formDoc,'synthetic-form.pdf')
   await page.locator('#file').setInputFiles(invoice)
-  await page.locator('[name=fmt][value=docx]').check()
+  assert.ok(await page.locator('[name=fmt][value=docx]').isChecked())
+  const options=async()=>{if(!await page.locator('#settings-panel').isVisible())await page.locator('#settings-toggle').click()}
+  const close=async()=>{const btn=page.locator('.pop-panel:popover-open .pop-close');if(await btn.count())await btn.click()}
+  const files=async()=>{if(!await page.locator('#queue-panel').isVisible())await page.locator('#files-toggle').click()}
+  await options()
   const mode=page.locator('#word-appearance')
-  if(batch){await mode.check();await page.locator('#file').setInputFiles(scan);await page.locator('#run').click();await page.locator('#all:visible').waitFor();const archive=unzipSync(await exported(()=>page.locator('#all').click(),'.zip'));assert.equal(Object.keys(archive).filter(n=>n.endsWith('.docx')).length,2);for(const n of Object.keys(archive))assert(unzipSync(archive[n])['word/document.xml']);console.log('PASS real two-DOCX batch archive');return;}
+  if(batch){await options();await mode.check();await page.locator('#file').setInputFiles(scan);await close();await page.locator('#run').click();await page.locator('body[data-state=result]').waitFor();await files();await page.locator('#all:visible').waitFor();const archive=unzipSync(await exported(()=>page.locator('#all').click(),'.zip'));assert.equal(Object.keys(archive).filter(n=>n.endsWith('.docx')).length,2);for(const n of Object.keys(archive))assert(unzipSync(archive[n])['word/document.xml']);console.log('PASS real two-DOCX batch archive');return;}
   assert.ok(await page.locator('#word-editable').isChecked());assert(await mode.isVisible());assert(await page.evaluate(()=>document.documentElement.classList.contains('dark')));assert.equal(await page.locator('select#word-mode').count(),0)
   async function convert(expected,asset){
-   await page.locator('#run').click();await page.locator('#download:visible').waitFor();const bytes=await exported(()=>page.locator('#download').click(),'.docx');
+   await close();await page.locator('#run').click();await page.locator('#preview-download:visible').waitFor();const bytes=await exported(()=>page.locator('#preview-download').click(),'.docx');
    if(process.env.WORD_NATIVE_ARTIFACTS){const {writeFile,mkdir}=await import('node:fs/promises');const {join}=await import('node:path');await mkdir(process.env.WORD_NATIVE_ARTIFACTS,{recursive:true});await writeFile(join(process.env.WORD_NATIVE_ARTIFACTS,asset+'.docx'),bytes);}const files=unzipSync(bytes),xml=strFromU8(files['word/document.xml'])
    // Independent, namespace-aware checks of the exported OOXML, not serializer helpers.
    const info=await page.evaluate(x=>{
@@ -67,8 +71,8 @@ art.drawImage(await rasterDoc.embedPng(Buffer.from(png,'base64')),{x:0,y:0,width
    },xml)
    assert.ok(!info.error);return {files,info}
   }
-  if(shortForm){await page.getByRole('button',{name:'Remove synthetic-invoice.pdf',exact:true}).click();
-  await page.locator('#file').setInputFiles(illustrated);await page.locator('#word-editable').check()
+  if(shortForm){await files();await page.getByRole('button',{name:'Remove synthetic-invoice.pdf',exact:true}).click();
+  await page.locator('#file').setInputFiles(illustrated);await options();await page.locator('#word-editable').check()
   const formOut=await convert('synthetic-form.docx','illustrated')
   assert.deepEqual(formOut.info.tables.map(t=>t.map(r=>r.map(v=>v.trim()))),[values.map(r=>r.map(c=>c.join('')))], 'two actual rows, all eight native cells, no wrapped text lost')
   assert.equal(formOut.info.pictures,2)
@@ -84,14 +88,14 @@ art.drawImage(await rasterDoc.embedPng(Buffer.from(png,'base64')),{x:0,y:0,width
   assert.ok(info.tables.some(t=>t.length===6&&t.some(row=>row[0]==='03'&&row[2]==='Z')&&t.some(row=>row[0]==='05'&&row[1].includes('Continuation'))),'long and sparse rows stay in one table');
   assert.equal(info.pictures,2,'editable isolated pictures recovered');assert.equal(info.grids.length,2);for(const borders of info.grids){assert.deepEqual(borders.map(b=>b[0]),['top','left','bottom','right','insideH','insideV']);assert.ok(borders.every(b=>b[1]==='single'&&Number(b[2])>=4&&b[3]!=='FFFFFF'))}
   assert.ok(info.widths.every(cols=>cols.length>=3&&cols.every(w=>w>0)),'explicit native grid geometry');
-  await mode.check();assert.equal(await page.locator('#result').isVisible(),false)
+  await options();await mode.check();assert.equal(await page.locator('body[data-state=result]').isVisible(),false)
   const visual=await convert('synthetic-invoice.docx','appearance')
   assert.deepEqual(visual.info.sizes,info.sizes);assert.equal(visual.info.pictures,2);assert.equal(visual.info.text.trim(),'')
   const media=Object.entries(visual.files).filter(([k])=>k.startsWith('word/media/'));assert.equal(media.length,2)
   for(const [i,[,v]] of media.entries()){
    const [w,h]=await page.evaluate(async data=>{const img=await createImageBitmap(new Blob([Uint8Array.from(data)]));const s=[img.width,img.height];img.close();return s},Array.from(v));assert.equal(w>h,i===1)
   }
-  await page.getByRole('button',{name:'Remove synthetic-invoice.pdf',exact:true}).click()
-  await page.locator('#file').setInputFiles(scan);await mode.check()
+  await files();await page.getByRole('button',{name:'Remove synthetic-invoice.pdf',exact:true}).click()
+  await page.locator('#file').setInputFiles(scan);await options();await mode.check()
   const scanOut=await convert('synthetic-scan.docx','scan');assert.equal(scanOut.info.pictures,1);assert.equal(scanOut.info.text.trim(),'')
 console.log('PASS native editable Word styles, wrapped 2x8 grid, pictures, rotated sections and scanned-page appearance.');}
