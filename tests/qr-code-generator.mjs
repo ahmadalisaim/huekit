@@ -34,6 +34,7 @@ try {
   await page.goto(target.href,{waitUntil:'domcontentloaded'});await page.addScriptTag({path:decoder})
   const at=n=>page.locator('[name="'+n+'"]'),sel=(n,v)=>at(n).selectOption(v),fill=(n,v)=>at(n).fill(v)
   const ready=()=>page.waitForFunction(()=>document.querySelector('#png').hasAttribute('href'))
+  await fill('url','https://example.com/first-click');await ready();const first=page.waitForEvent('download');await page.locator('#png').click();assert.equal((await first).suggestedFilename(),'huekit-qr.png')
   const decode=async()=>{await ready();return page.evaluate(()=>{const c=document.querySelector('#qr-output'),data=c.getContext('2d').getImageData(0,0,c.width,c.height);return window.jsQR(data.data,data.width,data.height)?.data})}
   for(const dark of [false,true]){
    if(dark)await page.locator('#theme').click()

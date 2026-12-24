@@ -23,7 +23,7 @@ function refresh(){
   $('#password-label').hidden=form.elements.security.value==='nopass'
   reset('Preparing preview…');timer=setTimeout(update,160)
 }
-form.addEventListener('submit',e=>e.preventDefault());form.addEventListener('input',refresh);form.addEventListener('change',refresh)
+form.addEventListener('submit',e=>e.preventDefault());form.addEventListener('input',refresh);/* input already covers text, selects and checkboxes. A redundant change on text blur would invalidate a prepared download during the user's click. */
 window.addEventListener('pagehide',()=>{clearTimeout(timer);form.reset();reset('Enter your content to see a code.')})
 window.addEventListener('pageshow',refresh);refresh()
 document.querySelector("#qr-license").href=new URL("./vendor/NOTICE.txt",import.meta.url).href
