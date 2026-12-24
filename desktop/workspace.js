@@ -19,13 +19,14 @@ if(embedded){
     },true)
     const touched=()=>parent.dispatchEvent(new Event('hk-file-opened'))
     document.addEventListener('change',e=>{if(e.target.matches?.('input[type=file]')&&e.target.files?.length)touched()},true)
+    if(slug==='qr-code-generator')document.addEventListener('input',e=>{if(e.target.closest?.('#qr-form'))touched()},true)
     document.addEventListener('drop',e=>{if(e.dataTransfer?.files?.length)touched()},true)
   }
 }else if(byId.has(slug)){
   location.replace('/index.html#/tools/'+slug)
 }else{
   const root=document.createElement('dialog');root.className='hk-launcher';root.setAttribute('aria-labelledby','hk-launcher-title')
-  root.innerHTML='<header><div><small>HUEKIT DESKTOP</small><h2 id="hk-launcher-title">Switch tools</h2></div><button type="button" aria-label="Close tool switcher">Close</button></header><label>Find a tool<input type="search" placeholder="Search six tools" autocomplete="off"></label><nav aria-label="Workspace tools"></nav><p>Export your work before leaving a tool.</p>'
+  root.innerHTML='<header><div><small>HUEKIT DESKTOP</small><h2 id="hk-launcher-title">Switch tools</h2></div><button type="button" aria-label="Close tool switcher">Close</button></header><label>Find a tool<input type="search" placeholder="Search tools" autocomplete="off"></label><nav aria-label="Workspace tools"></nav><p>Export your work before leaving a tool.</p>'
   document.body.append(root)
   const leave=leaveDialog()
   const input=root.querySelector('input'), list=root.querySelector('nav')

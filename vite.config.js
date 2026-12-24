@@ -10,6 +10,11 @@ export default defineConfig({
     rolldownOptions: {
       input: {
         pdfConverter: entry('./tools/pdf-converter/index.html'),
+        'split-pdf': entry('./tools/split-pdf/index.html'),
+        'image-toolkit': entry('./tools/image-toolkit/index.html'),
+        'background-remover': entry('./tools/background-remover/index.html'),
+        'qr-code-generator': entry('./tools/qr-code-generator/index.html'),
+        'protect-pdf': entry('./tools/protect-pdf/index.html'),
         hub: entry('./index.html'),
         reducePdfSize: entry('./tools/reduce-pdf-size/index.html'),
         documentScanner: entry('./tools/document-scanner/index.html'),

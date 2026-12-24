@@ -30,6 +30,14 @@ The build produces `dist/`. Serve it with an HTTP static host that serves direct
 
 Open **Reduce PDF Size** from the catalog or `/tools/reduce-pdf-size/`. Your file stays in a browser worker. Keep image quality repacks PDF objects and suitable uncompressed page content; Balanced and Smallest file can also resize and recompress ordinary supported JPEG photos. Text and vector page contents are never rasterized. Images with special masks, color spaces or unusual metadata are left as they are. Size reduction depends on the source, and only a smaller output is offered. Password-protected and signature-bearing files are not processed. Input limit: 60 MB and 1,500 pages.
 
+## More local tools
+
+- **Split PDF**: extract selected page ranges or separate a document into PDFs.
+- **Image Toolkit**: crop, resize, compress and convert batches of images without uploading.
+- **Remove Background**: use the bundled U²-Netp model to create a transparent PNG. The model and runtime load only when needed. Fine details or low-contrast subjects can need another pass.
+- **QR Code Generator**: generate printable, downloadable codes offline; no third-party redirect or hosted tracking link.
+- **Password Protect PDF**: protect a copy with a document-open password using QPDF's standard AES-256 encryption. Keep that password somewhere safe; HueKit cannot recover it.
+
 ## Add a tool
 
 Give each tool its own directory in `tools/` with an `index.html`. Register the route in `tools/catalog.js` and add it to the build inputs in `vite.config.js`. Keep tool-specific file handling and styles inside the tool's own page; verify local and production navigation and check the new tool at a mobile width before publishing.
@@ -47,4 +55,4 @@ Open Document Scanner from the hub or visit /tools/document-scanner/. Use the ca
 
 ## Windows desktop
 
-[HueKit Desktop](desktop/README.md) bundles the same six tools, PDF workers, and English OCR model locally in a Tauri 2 / Rust Windows application. Use **Ctrl+K** to switch tools. Download the Windows x64 setup executable and checksum from [GitHub Releases](https://github.com/ahmadalisaim/huekit/releases).
+[HueKit Desktop](desktop/README.md) bundles the same eleven tools, PDF workers, and English OCR model locally in a Tauri 2 / Rust Windows application. Use **Ctrl+K** to switch tools. Download the Windows x64 setup executable and checksum from [GitHub Releases](https://github.com/ahmadalisaim/huekit/releases).

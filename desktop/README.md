@@ -1,6 +1,6 @@
 # HueKit Desktop (Windows x64)
 
-HueKit Desktop is a Rust/Tauri 2 application with a bundled WebView2 frontend, not a shortcut to GitHub Pages. It includes HuePDF, PDF Editor, Document Scanner, Reduce PDF Size, Merge PDF & Images, and PDF Converter. The existing document-processing engines stay shared with the web edition rather than being rewritten in Rust. Fonts, PDF workers, the English OCR model, and the conversion resources ship with the application.
+HueKit Desktop is a Rust/Tauri 2 application with a bundled WebView2 frontend, not a shortcut to GitHub Pages. It includes HuePDF, PDF Editor, Document Scanner, Reduce PDF Size, Merge PDF & Images, PDF Converter, Split PDF, Image Toolkit, Remove Background, QR Code Generator, and Password Protect PDF. The existing document-processing engines stay shared with the web edition rather than being rewritten in Rust. Fonts, PDF workers, the English OCR model, and the conversion resources ship with the application.
 
 ## Install
 
@@ -8,7 +8,7 @@ Download the x64 setup EXE from **Releases**. The NSIS installer installs for th
 
 ## Use
 
-Use the desktop workbench, not a web landing page: its permanent left rail groups the six tools by task, the dashboard has a searchable tool library, and the compact top bar shows the current tool and workspace theme. Use the sidebar button at the left of the top bar to collapse it to icons on wider displays. Your choice is remembered across tools and restarts. Narrow windows automatically use the icon rail. Press **Ctrl+K** anywhere to switch tools. The rail, dashboard, theme, and command palette remain mounted while the selected tool opens in its own local pane. Export before switching; an imported file triggers a leave warning. Closing the pane releases its camera tracks, document and workers. Use the normal file chooser or drag supported files into the app. Download is always user-initiated. PDF data is handled locally with the same editing and format limitations as the web tools. Windows print dialogs, camera selection, and download behavior depend on the installed WebView2 Runtime and OS settings.
+Use the desktop workbench, not a web landing page: its permanent left rail groups the tools by task, the dashboard has a searchable tool library, and the compact top bar shows the current tool and workspace theme. Use the sidebar button at the left of the top bar to collapse it to icons on wider displays. Your choice is remembered across tools and restarts. Narrow windows automatically use the icon rail. Press **Ctrl+K** anywhere to switch tools. The rail, dashboard, theme, and command palette remain mounted while the selected tool opens in its own local pane. Export before switching; an imported file triggers a leave warning. Closing the pane releases its camera tracks, document and workers. Use the normal file chooser or drag supported files into the app. Download is always user-initiated. PDF data is handled locally with the same editing and format limitations as the web tools. Windows print dialogs, camera selection, and download behavior depend on the installed WebView2 Runtime and OS settings.
 
 ## Build and check
 

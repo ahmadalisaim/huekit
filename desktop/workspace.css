@@ -99,3 +99,6 @@ html.hk-embedded.hk-hue-editor body>header:has(#help),html.hk-embedded.hk-hue-ed
   .hk-frame .hk-bar-left{gap:5px}
   .hk-frame .hk-actions{gap:4px}
 }
+
+/* Keep every tool reachable in short windows and the compact icon rail. */
+.hk-rail > *{flex-shrink:0}.hk-launcher nav{max-height:min(48vh,28rem);overflow-y:auto;overscroll-behavior:contain}.hk-rail .hk-nav:focus-visible{outline:2px solid currentColor;outline-offset:-2px}
