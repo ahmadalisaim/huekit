@@ -19,31 +19,42 @@ try{
     await page.goto(home+(mode==='desktop'?'#/tools/pdf-converter':'tools/pdf-converter/'))
     const pane=mode==='desktop'?page.frameLocator('#hk-tool-frame'):page
     await pane.locator('#file').waitFor({state:'attached'})
-    await pane.locator('#help-toggle').waitFor()
+    const chrome=mode==='desktop'?page:pane
+    const trigger=mode==='desktop'?'#hk-converter-help':'#help-toggle',panel=mode==='desktop'?'#hk-converter-help-panel':'#help-panel',dismiss=mode==='desktop'?'.hk-help-close':'.pop-close'
+    await chrome.locator(trigger).waitFor()
     const help=async(state)=>{
      assert.equal(await pane.locator('body').getAttribute('data-state'),state)
-     await pane.locator('#help-toggle').click()
-     assert.ok(await pane.locator('#help-panel').isVisible())
-     const result=await pane.locator('#help-panel').evaluate(e=>{
+     await chrome.locator(trigger).click()
+     assert.ok(await chrome.locator(panel).isVisible())
+     const result=await chrome.locator(panel).evaluate(e=>{
       const r=e.getBoundingClientRect();return r.left>=0 && r.right<=innerWidth+1&&r.top>=0&&r.bottom<=innerHeight+1
      })
      assert.ok(result,'Help panel fits viewport')
-     for(const link of await pane.locator('#help-panel a').all()){
+     for(const link of await chrome.locator(panel+' a').all()){
       const dl=page.waitForEvent('download');await link.click()
       const data=await readFile(await (await dl).path(),'utf8');assert.match(data,/licen[sc]e|copyright/i)
      }
-     await pane.locator('#help-panel .pop-close').click()
+     await chrome.locator(panel+' '+dismiss).click()
      assert.ok(await pane.locator('html').evaluate(e=>e.scrollWidth<=innerWidth+1))
      assert.equal(await pane.locator('body>header').isVisible(),mode!=='desktop')
      if(mode==='desktop'){
-      const selector=state==='empty'?'#drop-zone>#help':'.file-title>#help'
-      assert.equal(await pane.locator(selector).count(),1)
-      if(state!=='empty')assert.ok(await pane.locator('#help').evaluate(el=>{const a=el.getBoundingClientRect(),b=document.querySelector('.file-title').getBoundingClientRect();return a.top>=b.top-1&&a.bottom<=b.bottom+1}))
+      assert.equal(await pane.locator('#help-toggle').isVisible(),false)
+      assert.equal(await page.locator('.hk-top .hk-switch-tools + #hk-converter-help').count(),1)
+      assert.ok(await page.locator(trigger).evaluate(el=>{const a=el.getBoundingClientRect(),b=document.querySelector('.hk-top').getBoundingClientRect(),s=el.previousElementSibling.getBoundingClientRect();return a.top>=b.top-1&&a.bottom<=b.bottom+1&&a.left>=s.right&&a.right<=b.right+1&&Math.abs((a.top+a.bottom)-(s.top+s.bottom))<=2}))
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1))
      }
     }
     await help('empty')
     await pane.locator('#file').setInputFiles(file)
     await pane.locator('#original-paper canvas').waitFor()
+    // The settings summary is only inside its menu; toolbar controls stay on one baseline.
+    assert.equal(await pane.locator('#settings-summary').isVisible(),false)
+    assert.equal(await pane.locator('.workbar #settings-summary').count(),0)
+    const geometry=await pane.locator('#settings-toggle').evaluate(el=>{const a=el.getBoundingClientRect(),b=document.querySelector('#format-toggle').getBoundingClientRect(),c=document.querySelector('#run').getBoundingClientRect();return [Math.abs(a.height-b.height),Math.abs((a.top+a.bottom)-(b.top+b.bottom)),Math.abs((a.top+a.bottom)-(c.top+c.bottom))]})
+    assert.ok(geometry.every(x=>x<=2),'Options should align with neighboring toolbar buttons: '+geometry)
+    await pane.locator('#settings-toggle').click()
+    assert.ok(await pane.locator('#settings-summary').isVisible())
+    await pane.locator('#settings-panel .pop-close').click()
     await help('loaded')
     if(process.env.HELP_ARTIFACTS&&name==='edge'){
      await mkdir(process.env.HELP_ARTIFACTS,{recursive:true})

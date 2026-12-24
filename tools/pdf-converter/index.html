@@ -44,7 +44,7 @@
     <button id="format-toggle" type="button" class="popover-trigger format-trigger" popovertarget="format-panel" aria-haspopup="dialog"><span class="fmt-icon word-icon" id="format-icon" aria-hidden="true">W</span><span id="format-name">Word</span><i class="chevron" aria-hidden="true"></i></button>
     <div class="option-group">
       <button id="settings-toggle" type="button" class="popover-trigger" popovertarget="settings-panel" aria-haspopup="dialog"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/><circle cx="8" cy="6" r="2" fill="currentColor"/><circle cx="16" cy="12" r="2" fill="currentColor"/><circle cx="10" cy="18" r="2" fill="currentColor"/></svg>Options<i class="chevron" aria-hidden="true"></i></button>
-      <small id="settings-summary">Editable layout &middot; All pages</small>
+
     </div>
     <div class="actions">
       <button id="run" class="primary" disabled>Convert PDFs</button>
@@ -87,6 +87,7 @@
 </section>
 <section class="pop-panel box settings" id="settings-panel" popover role="dialog" aria-labelledby="settings-title">
   <div class="pop-top"><h2 id="settings-title">Conversion options</h2><button class="pop-close icon-button" type="button" popovertarget="settings-panel" popovertargetaction="hide" aria-label="Close options">×</button></div>
+  <p id="settings-summary" aria-live="polite">Editable layout &middot; All pages</p>
   <fieldset id="word-settings" aria-describedby="hint"><legend>Word layout</legend><div class="word-options"><label><input id="word-editable" name="word-mode" type="radio" value="editable" checked><span>Editable layout</span></label><label><input id="word-appearance" name="word-mode" type="radio" value="appearance"><span>Keep page appearance</span></label></div></fieldset>
   <p id="hint"></p>
   <div class="recommend"><strong>Suggested layout</strong><p id="recommendation">Load a PDF for a layout recommendation.</p></div>

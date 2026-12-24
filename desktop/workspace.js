@@ -75,7 +75,7 @@ if(embedded){
   function show(id){if(active===id)return;const token=++seq;hasFile=false;stop();active=id;const t=byId.get(id);shell.setActive(id);dash.hidden=Boolean(t);host.hidden=!t;document.title=t?t.title+' | HueKit Desktop':'HueKit Desktop';if(!t){window.scrollTo(0,0);return}
     const next=document.createElement('iframe');frame=next;next.id='hk-tool-frame';next.title=t.title+' workspace';next.allow="camera 'self'; fullscreen 'self'";next.allowFullscreen=true
     host.setAttribute('aria-busy','true');status.textContent='Opening '+t.title+'…';status.hidden=false
-    next.addEventListener('load',()=>{if(seq!==token)return;host.removeAttribute('aria-busy');status.hidden=true;next.style.visibility='visible';shell.syncTheme()},{once:true})
+    next.addEventListener('load',()=>{if(seq!==token)return;host.removeAttribute('aria-busy');status.hidden=true;next.style.visibility='visible';shell.syncTheme();shell.ready()},{once:true})
     next.style.visibility='hidden';next.src='/tools/'+id+'/index.html?desktop-pane=1';host.append(next);window.scrollTo(0,0)
   }
   function fromHash(){const id=location.hash.match(/^#\/tools\/([a-z0-9-]+)$/)?.[1];return byId.has(id)?id:''}
