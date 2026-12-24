@@ -1,0 +1,4 @@
+# Background Remover assets
+U²-Netp by Xuebin Qin, Zichen Zhang, Chenyang Huang, Masood Dehghan, Osmar Zaiane and Martin Jagersand. Model and model code: https://github.com/xuebinqin/U-2-Net (Apache-2.0; LICENSE-u2net.txt). Unmodified ONNX release: https://github.com/danielgatis/rembg/releases/download/v0.0.0/u2netp.onnx ; SHA-256 309c8469258dda742793dce0ebea8e6dd393174f89934733ecc8b14c76f4ddd8. Mirrored model card with license: https://huggingface.co/edgetools/u2netp .
+ONNX Runtime Web 1.20.1 by Microsoft, MIT (LICENSE-onnxruntime.txt); matching third-party notices included. Files copied without modification from onnxruntime-web@1.20.1, dist/. Only WASM CPU backend is loaded.
+Local model targets the most visually salient subject; this is not a guaranteed semantic or fine-hair mask. Photos and all inference stay on-device.
