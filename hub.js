@@ -135,3 +135,114 @@ function show() {renderCatalog();renderShortcuts()}
 window.addEventListener('pageshow',e=>{if(e.persisted)show()})
 window.addEventListener('storage',e=>{if(e.key===discoveryKey||e.key===null)show()})
 show()
+
+// Keyboard shortcuts: '/' focuses catalog search; Ctrl+K / Cmd+K opens quick-jump palette.
+const cmdDialog = $('#command-palette'), cmdInput = $('#cmd-input'), cmdList = $('#cmd-list')
+const cmdOpen = $('#cmd-open'), cmdClose = $('#cmd-close'), cmdKbd = $('#cmd-kbd')
+const isMac = /mac|iphone|ipad/i.test(navigator.platform || navigator.userAgent)
+if (cmdKbd) cmdKbd.textContent = isMac ? '⌘ K' : 'Ctrl K'
+if (cmdOpen) cmdOpen.hidden = false
+let cmdMatches = [], cmdIndex = 0
+
+function isTypingTarget(node) {
+  return Boolean(node && (node.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(node.tagName)))
+}
+
+function renderPalette() {
+  const terms = cmdInput.value.toLowerCase().trim().split(/\s+/).filter(Boolean)
+  const { favorites, recent } = readDiscovery()
+  const favSet = new Set(favorites), recSet = new Set(recent)
+  if (!terms.length) {
+    const ordered = [...favorites, ...recent.filter(id => !favSet.has(id)), ...tools.map(toolId).filter(id => !favSet.has(id) && !recSet.has(id))]
+    cmdMatches = ordered.map(id => byId.get(id)).filter(Boolean)
+  } else {
+    const q = terms.join(' ')
+    cmdMatches = tools.filter(tool => terms.every(term => [tool.title, tool.summary, tool.category, ...tool.keywords].join(' ').toLowerCase().includes(term)))
+      .sort((a, b) => {
+        const at = a.title.toLowerCase(), bt = b.title.toLowerCase()
+        const as = at.startsWith(q) ? 0 : at.includes(q) ? 1 : 2
+        const bs = bt.startsWith(q) ? 0 : bt.includes(q) ? 1 : 2
+        return as - bs
+      })
+  }
+  cmdIndex = Math.min(cmdIndex, Math.max(0, cmdMatches.length - 1))
+  cmdList.replaceChildren()
+  if (!cmdMatches.length) {
+    cmdInput.removeAttribute('aria-activedescendant')
+    const li = el('li', 'cmd-empty', 'No matching tools')
+    li.setAttribute('role', 'option'); li.setAttribute('aria-disabled', 'true')
+    cmdList.append(li)
+    return
+  }
+  cmdMatches.forEach((item, idx) => {
+    const id = toolId(item), li = el('li', 'cmd-item')
+    li.id = 'cmd-opt-' + idx; li.setAttribute('role', 'option')
+    li.setAttribute('aria-selected', String(idx === cmdIndex))
+    const a = el('a', 'cmd-link')
+    a.href = item.path; a.tabIndex = -1; a.dataset.tool = id
+    const ico = el('span', 'cmd-icon'); ico.append(icon(id))
+    const copy = el('span', 'cmd-copy')
+    copy.append(el('strong', '', item.title), el('span', '', item.summary))
+    const tag = el('span', 'cmd-tag', favSet.has(id) ? 'Pinned' : item.category)
+    a.append(ico, copy, tag); li.append(a)
+    li.addEventListener('mouseenter', () => { cmdIndex = idx; syncPaletteSelection(false) })
+    cmdList.append(li)
+  })
+  syncPaletteSelection(false)
+}
+
+function syncPaletteSelection(scroll) {
+  const rows = [...cmdList.children]
+  rows.forEach((row, idx) => row.setAttribute('aria-selected', String(idx === cmdIndex)))
+  const active = rows[cmdIndex]
+  if (active && cmdMatches.length) {
+    cmdInput.setAttribute('aria-activedescendant', active.id)
+    if (scroll) active.scrollIntoView({ block: 'nearest' })
+  } else {
+    cmdInput.removeAttribute('aria-activedescendant')
+  }
+}
+
+function openPalette() {
+  if (!cmdDialog) return
+  if (cmdDialog.open) { cmdDialog.close(); return }
+  cmdInput.value = ''; cmdIndex = 0; renderPalette()
+  cmdDialog.showModal(); cmdInput.focus()
+}
+
+if (cmdOpen) cmdOpen.addEventListener('click', openPalette)
+if (cmdClose) cmdClose.addEventListener('click', () => cmdDialog?.close())
+if (cmdDialog) {
+  cmdDialog.addEventListener('click', e => { if (e.target === cmdDialog) cmdDialog.close() })
+  cmdInput.addEventListener('input', () => { cmdIndex = 0; renderPalette() })
+  cmdInput.addEventListener('keydown', e => {
+    if (!cmdMatches.length) return
+    if (e.key === 'ArrowDown') { e.preventDefault(); cmdIndex = (cmdIndex + 1) % cmdMatches.length; syncPaletteSelection(true) }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); cmdIndex = (cmdIndex - 1 + cmdMatches.length) % cmdMatches.length; syncPaletteSelection(true) }
+    else if (e.key === 'Enter') {
+      e.preventDefault()
+      const item = cmdMatches[cmdIndex]
+      if (!item) return
+      recordToolVisit(toolId(item))
+      cmdDialog.close()
+      location.href = item.path
+    }
+  })
+}
+
+search.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && search.value) { e.preventDefault(); search.value = ''; renderCatalog() }
+})
+
+document.addEventListener('keydown', e => {
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'k') {
+    e.preventDefault(); openPalette(); return
+  }
+  if (e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey && !cmdDialog?.open && !isTypingTarget(document.activeElement)) {
+    e.preventDefault()
+    search.focus()
+    search.select()
+    search.scrollIntoView({ block: 'center', behavior: 'smooth' })
+  }
+})
+

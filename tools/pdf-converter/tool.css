@@ -231,3 +231,5 @@ body:has(#file:disabled) #add-files{opacity:.55;cursor:default;pointer-events:no
 }
 /* The embedded converter uses the persistent desktop shell Help action. */
 html.converter-desktop body[data-state]>header:has(#help),html.converter-desktop #help,html.converter-desktop #help-panel{display:none!important}
+.copy-text-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-width:0;max-width:100%;min-height:43px;padding:8px 12px;font-size:.85rem}.copy-text-btn .copy-ico{width:15px;height:15px;flex:none}
+@media(max-width:820px){.converter-open-with{min-width:0;max-width:100%}.converter-open-with .hk-open-result{width:100%;padding:8px 5px;font-size:.74rem;gap:4px}.copy-text-btn{padding:8px 6px;font-size:.78rem;white-space:normal;gap:4px}}

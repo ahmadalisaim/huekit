@@ -12,6 +12,7 @@ const preview=converterPreview()
 const outputFor=q=>outputs.find(o=>o.q===q)
 const setText=(id,text)=>{$(id).textContent=text}
 function closeMenus(){for(const el of document.querySelectorAll('[popover]:popover-open'))el.hidePopover()}
+let copyTextTimer
 function updatePreview(viewReady=false){
   if(!queue.includes(selected))selected=queue[0]||null
   const o=outputFor(selected)
@@ -20,8 +21,26 @@ function updatePreview(viewReady=false){
   preview.select(selected,o,viewReady)
   document.getElementById('files-toggle').firstChild.textContent='Files ('+queue.length+')'
   $('run').hidden=!!o&&!busy
+  $('copy-text').hidden=!(o&&o.ext==='txt'&&!busy)
   setText('result-meta',o?o.name+' · '+sizeLabel(o.blob.size):'')
   $('result-meta').hidden=!o
+}
+const COPY_TXT_SVG='<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>'
+const CHECK_TXT_SVG='<path d="M20 6 9 17l-5-5"/>'
+$('copy-text').onclick=async()=>{
+  const o=outputFor(selected)
+  if(!o||o.ext!=='txt')return
+  if(!navigator.clipboard?.writeText){$('status').classList.remove('sr-only');say('Copying text is not supported in this browser. Use Download instead.');return}
+  try{
+    const text=await o.blob.text()
+    await navigator.clipboard.writeText(text)
+    $('status').classList.remove('sr-only')
+    say('Converted text copied to clipboard.')
+    clearTimeout(copyTextTimer)
+    $('copy-text').querySelector('.copy-ico').innerHTML=CHECK_TXT_SVG
+    $('copy-text').querySelector('span').textContent='Copied text!'
+    copyTextTimer=setTimeout(()=>{$('copy-text').querySelector('.copy-ico').innerHTML=COPY_TXT_SVG;$('copy-text').querySelector('span').textContent='Copy text'},1800)
+  }catch{$('status').classList.remove('sr-only');say('Could not copy text to clipboard. Use Download instead.')}
 }
 const sizeLabel=n=>n<1024?n.toLocaleString()+' bytes':n<MB?(n/1024).toFixed(1)+' KB':(n/MB).toFixed(1)+' MB'
 const tick=()=>new Promise(r=>setTimeout(r,0))

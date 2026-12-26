@@ -1,7 +1,7 @@
 import {mountResultActions} from '../../shared/workflow-results.js'
 import {registerWorkflowReceiver,chooseWorkflowFile} from '../../shared/workflow.js'
 const $=id=>document.getElementById(id)
-let file,worker,url,timer,resultFile;const resultHost=document.createElement('span');$('download').after(resultHost);const resultMenu=mountResultActions(resultHost,{source:'reduce-pdf-size',file:()=>resultFile,status:s=>status(s)})
+let file,worker,url,timer,resultFile;const resultHost=document.createElement('div');$('download').after(resultHost);const resultMenu=mountResultActions(resultHost,{source:'reduce-pdf-size',file:()=>resultFile,status:s=>status(s),layout:'shelf'})
 const fmt=n=>n<1000?n+' B':n<1e6?(n/1000).toFixed(1)+' kB':(n/1e6).toFixed(2)+' MB'
 const status=s=>$('status').textContent=s
 function clearResult(){resultFile=null;resultMenu.refresh();if(url)URL.revokeObjectURL(url);url=null;$('download').removeAttribute('href');$('download').hidden=true;$('result').hidden=true}

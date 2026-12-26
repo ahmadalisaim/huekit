@@ -14,6 +14,19 @@ export async function inspect(bytes) {
 // Within an extracted PDF preserve original document order, not input order.
 export function plan(mode,input,count){
   if(mode==='pages') return Array.from({length:count},(_,i)=>[i])
+  if(mode==='every'){
+    const raw=String(input??'').trim()
+    if(!/^\d+$/.test(raw)) throw Error('Enter a whole number between 1 and '+count+'.')
+    const n=Number(raw)
+    if(n<1 || n>count) throw Error('Enter a whole number between 1 and '+count+'.')
+    const groups=[]
+    for(let i=0;i<count;i+=n){
+      const group=[]
+      for(let j=i;j<Math.min(i+n,count);j++)group.push(j)
+      groups.push(group)
+    }
+    return groups
+  }
   const seen=new Set(), groups=[]
   for(const token of input.split(',')){
     const match=/^\s*(\d+)(?:\s*[-–]\s*(\d+))?\s*$/.exec(token)
