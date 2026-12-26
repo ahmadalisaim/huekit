@@ -1,4 +1,5 @@
 import {mountResultActions} from '../../shared/workflow-results.js'
+import {bindDropzone} from '../../shared/dropzone.js'
 import {registerWorkflowReceiver} from '../../shared/workflow.js'
 import { PDFDocument, PDFName, PDFDict } from 'pdf-lib'
 const $ = id => document.getElementById(id)
@@ -98,9 +99,7 @@ async function addImage(doc,file){
 }
 registerWorkflowReceiver('merge-pdf-images',()=>!entries.length&&!busy,async file=>{await add([file]);return entries.length===1&&entries[0].file===file})
 $('files').onchange=e=>{const files=Array.from(e.target.files);e.target.value='';add(files)}
-const drop=$('drop')
-drop.ondragover=e=>{if(e.dataTransfer.types.includes('Files')){e.preventDefault();drop.classList.add('over')}}
-drop.ondragleave=()=>drop.classList.remove('over');drop.ondrop=e=>{e.preventDefault();drop.classList.remove('over');add([...e.dataTransfer.files])}
+bindDropzone($('drop'),files=>add(files),{disabled:()=>busy})
 async function exportFile(){
   if(busy||!entries.length)return null
   busy=true;render();$('error').textContent=''

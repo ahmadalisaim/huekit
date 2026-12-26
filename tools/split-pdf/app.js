@@ -1,5 +1,6 @@
 import {mountResultActions} from '../../shared/workflow-results.js'
 import {registerWorkflowReceiver} from '../../shared/workflow.js'
+import {bindDropzone} from '../../shared/dropzone.js'
 import {zipSync} from 'fflate'
 import {inspect,plan,split,LIMIT} from './core.js'
 import {reset,enqueue,cancel} from '../merge-pdf-images/thumbs.js'
@@ -29,7 +30,7 @@ $('sel-odd').onclick=()=>pickPages(p=>p%2===1)
 $('sel-even').onclick=()=>pickPages(p=>p%2===0)
 $('sel-clear').onclick=()=>pickPages(()=>false)
 $('choose').onclick=$('change').onclick=()=>$('file').click();$('file').onchange=e=>{const f=e.target.files[0];e.target.value='';openFile(f)}
-const zone=$('landing');zone.ondragover=e=>{e.preventDefault();zone.classList.add('over')};zone.ondragleave=()=>zone.classList.remove('over');zone.ondrop=e=>{e.preventDefault();zone.classList.remove('over');if(e.dataTransfer.files.length!==1)return error('Choose one PDF at a time.');openFile(e.dataTransfer.files[0])}
+bindDropzone($('landing'),files=>{if(files.length!==1)return error('Choose one PDF at a time.');openFile(files[0])},{disabled:()=>busy})
 $('generate').onclick=async()=>{if(!src||busy)return;clearResult();error('');lock(true)
  try{const sets=groups(), base=(docfile.name.replace(/\.pdf$/i,'').replace(/[^\p{L}\p{N}_. -]/gu,'_').slice(0,75)||'document');$('status').textContent='Preparing pages…'
  const data=await split(src,sets,(i,n)=>$('status').textContent='Creating PDF '+i+' of '+n+'…'),zipEntries=Object.create(null)

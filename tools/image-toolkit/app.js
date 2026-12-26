@@ -1,4 +1,5 @@
 import {registerWorkflowReceiver} from '../../shared/workflow.js'
+import {bindDropzone} from '../../shared/dropzone.js'
 import {zipSync} from 'fflate'
 import {inspect,transform,outputName} from './engine.js'
 import { mountResultActions } from '../../shared/workflow-results.js'
@@ -21,7 +22,7 @@ async function add(files){if(busy)return;busy=true;draw();const errors=[];let to
  $('error').textContent=errors.join('\n');$('status').textContent='';busy=false;draw()}
 $('files').onchange=e=>{const files=Array.from(e.target.files);e.target.value='';void add(files)}
 $('choose').onclick=()=>$('files').click();$('clear').onclick=()=>{items.forEach(free);items.length=0;$('error').textContent='';$('status').textContent='';draw()}
-for(const event of ['dragenter','dragover','dragleave','drop'])$('drop').addEventListener(event,e=>{e.preventDefault();$('drop').classList.toggle('over',event==='dragenter'||event==='dragover');if(event==='drop')void add(Array.from(e.dataTransfer.files))})
+bindDropzone($('drop'),files=>void add(files),{disabled:()=>busy})
 $('workspace').addEventListener('input',invalidate)
 function settings(){return {mode:$('resize').value,width:$('w').valueAsNumber,height:$('h').valueAsNumber,percent:$('pct').valueAsNumber,lock:$('lock').checked,crop:['left','top','right','bottom'].map(id=>$(id).valueAsNumber),format:$('format').value,quality:$('quality').valueAsNumber}}
 $('run').onclick=async()=>{if(busy)return;busy=true;items.forEach(free);draw();$('error').textContent='';const s=settings(),used=new Set();let done=0,bytes=0

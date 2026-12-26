@@ -25,20 +25,24 @@ body>.footer.wrap{width:100%;margin-block:auto 0}
 .group-count{border-radius:100px;padding:1px 7px;background:var(--line);color:var(--muted);font-size:.72rem;font-weight:800}
 .group-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
 .catalog-tile{position:relative;min-width:0;display:grid}
-.catalog-tile .card{min-height:110px;grid-template-columns:auto minmax(0,1fr);align-content:start;gap:11px;padding:16px 41px 16px 14px;border-radius:15px;transition:border-color .15s,box-shadow .15s}
+.catalog-tile .card{min-height:110px;grid-template-columns:auto minmax(0,1fr);align-content:start;gap:11px;padding:16px 50px 15px 14px;border-radius:15px;transition:border-color .15s,background-color .15s,box-shadow .15s}
 .catalog-tile .card:hover{transform:none}
+.catalog-tile.is-pinned .card{border-color:color-mix(in srgb,var(--violet) 55%,var(--line));background:color-mix(in srgb,var(--violet) 4%,var(--surface))}
 .card-copy{min-width:0}
 .card-copy h4{margin:0;font:830 1rem/1.35 "Manrope Variable",system-ui,sans-serif;letter-spacing:-.028em}
 .card-copy p{font-size:.8rem;margin-top:4px;line-height:1.5}
+.card-badges{display:flex;flex-wrap:wrap;gap:5px;margin-top:9px}
+.card-badge{display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;font-size:.72rem;font-weight:700;line-height:1.3;color:#4c3a8a;background:#f1eefb;border:1px solid #dfd7f7;white-space:nowrap}
+.dark .card-badge{color:#dfd4ff;background:#2f2843;border-color:#4f446b}
 .catalog-tile .card-icon{width:37px;height:37px;border-radius:10px}
 .card-icon svg,.catalog-pin svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round}
 .catalog-group[data-category=Images] .card-icon{background:#e2f1e9;color:#226347}
 .catalog-group[data-category=Utilities] .card-icon{background:#e4edf9;color:#315b88}
 .dark .catalog-group[data-category=Images] .card-icon{background:#243e34;color:#a6e3c2}
 .dark .catalog-group[data-category=Utilities] .card-icon{background:#28384e;color:#b9d8fc}
-.catalog-pin{position:absolute;right:4px;top:3px;display:grid;place-items:center;width:34px;height:35px;border:0;border-radius:9px;color:var(--muted);background:transparent}
-.catalog-pin svg{width:16px;height:16px}
-.catalog-pin:hover,.catalog-pin[aria-pressed=true]{color:var(--violet);background:color-mix(in srgb,var(--violet) 10%,var(--surface))}
+.catalog-pin{position:absolute;right:10px;top:10px;display:grid;place-items:center;width:34px;height:34px;border:1px solid var(--line);border-radius:9px;color:var(--muted);background:var(--bg);transition:border-color .15s,background-color .15s,color .15s}
+.catalog-pin svg{width:15px;height:15px}
+.catalog-pin:hover,.catalog-pin:focus-visible,.catalog-pin[aria-pressed=true]{border-color:var(--violet);color:var(--violet);background:color-mix(in srgb,var(--violet) 12%,var(--surface))}
 .catalog-pin[aria-pressed=true] svg{fill:currentColor}
 .shortcut-strip{margin-top:16px;border:1px solid var(--line);border-radius:13px;background:var(--surface);padding:10px 12px}
 .shortcut-head,.shortcut-modes,.shortcut-links{display:flex;align-items:center;gap:7px;min-width:0}
@@ -51,7 +55,7 @@ body>.footer.wrap{width:100%;margin-block:auto 0}
 .shortcut-link:hover{border-color:var(--violet);color:var(--violet)}
 .fallback-catalog a{color:var(--violet)}
 @media(max-width:900px){.group-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:580px){.group-cards{grid-template-columns:minmax(0,1fr);gap:8px}.catalog-tile .card{min-height:82px;padding:12px 48px 12px 12px}.catalog-pin{width:44px;height:44px;top:0;right:1px}.shortcut-head{flex-wrap:wrap;gap:2px}.shortcut-title{flex-basis:100%}.shortcut-links{flex-wrap:nowrap;overflow-x:auto;padding:3px 4px;margin:2px -4px 0}.shortcut-link{flex:none;min-height:40px}.shortcut-modes button,.clear-recent{min-height:39px}}
+@media(max-width:580px){.group-cards{grid-template-columns:minmax(0,1fr);gap:8px}.catalog-tile .card{min-height:82px;padding:12px 54px 12px 12px}.catalog-pin{width:44px;height:44px;top:6px;right:6px}.shortcut-head{flex-wrap:wrap;gap:2px}.shortcut-title{flex-basis:100%}.shortcut-links{flex-wrap:nowrap;overflow-x:auto;padding:3px 4px;margin:2px -4px 0}.shortcut-link{flex:none;min-height:40px}.shortcut-modes button,.clear-recent{min-height:39px}}
 
 /* Quick jump palette (Ctrl+K) and '/' search shortcut hint. */
 .search-wrap input{padding-right:36px}

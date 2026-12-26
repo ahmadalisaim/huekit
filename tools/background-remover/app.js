@@ -1,5 +1,6 @@
 import {registerWorkflowReceiver} from '../../shared/workflow.js'
 import { mountResultActions } from '../../shared/workflow-results.js'
+import {bindDropzone} from '../../shared/dropzone.js'
 const $=id=>document.getElementById(id), dim=(w,h)=>Object.assign(document.createElement('canvas'),{width:w,height:h});
 let image=null,mask=null,job=null,version=0,fileName='',showing='original',saving=false,output=null,outputToken=0,dragging=false;
 const resultHost=document.createElement('div');$('save').parentElement.after(resultHost)
@@ -84,5 +85,6 @@ $('preview').addEventListener('pointermove',e=>{if(dragging)setSplitFromPointer(
 $('preview').addEventListener('pointerup',()=>{dragging=false});
 $('preview').addEventListener('pointercancel',()=>{dragging=false});
 $('save').onclick=()=>{if(!output||saving||job)return;showing='cutout';refresh();const url=URL.createObjectURL(output),a=document.createElement('a');a.href=url;a.download=output.name;a.click();setTimeout(()=>URL.revokeObjectURL(url),60000);message('PNG ready. The original image was not changed.')};
+bindDropzone($('drop'),files=>{if(files.length>1){message('Choose one image at a time.');return}if(files[0])void $('file').onchange({target:{files:[files[0]],value:''}})},{disabled:()=>Boolean(job)||saving});
 window.addEventListener('pagehide',()=>{halt();invalidateOutput()});
 registerWorkflowReceiver('background-remover',()=>!image&&!job&&!saving,async file=>{await $('file').onchange({target:{files:[file],value:''}});return !!image})

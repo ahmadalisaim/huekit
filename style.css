@@ -1,6 +1,6 @@
 *{box-sizing:border-box}
-:root{--bg:#faf9fd;--card:white;--ink:#221e33;--muted:#716d80;--line:#e6e3ef;--accent:#7047eb;--soft:#f1edff;--dot:#e2dbf6;--border:#b8a6ef;--surface:#f6f3ff}
-.dark{color-scheme:dark;--bg:#17151e;--card:#211e2c;--ink:#faf8ff;--muted:#bcb6cb;--line:#393447;--accent:#ab90ff;--soft:#383056;--dot:#43375b;--border:#7761a7;--surface:#241f34}
+:root{--bg:#f6f7fb;--card:white;--ink:#221c3d;--muted:#5a546d;--line:#dedbe8;--accent:#5c3cc4;--soft:#f1edff;--dot:#e2dbf6;--border:#b8a6ef;--surface:#f4f0ff}
+.dark{color-scheme:dark;--bg:#181620;--card:#24212e;--ink:#f4f0ff;--muted:#c8bfd7;--line:#5d556e;--accent:#c2aeff;--soft:#383056;--dot:#43375b;--border:#7761a7;--surface:#302845}
 [hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:500 15px Manrope Variable,Arial,sans-serif}
 header{background:var(--card);border-bottom:1px solid var(--line)}

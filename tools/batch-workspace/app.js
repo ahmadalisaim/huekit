@@ -1,5 +1,6 @@
 import {kind,processOne,makeName,INPUT_LIMIT,OUTPUT_LIMIT,ZIP_LIMIT} from './operations.js'
 import { mountResultActions } from '../../shared/workflow-results.js'
+import { bindDropzone } from '../../shared/dropzone.js'
 const $=id=>document.getElementById(id), rows=[]
 const fmt=n=>n<1024?n+' B':n<1048576?(n/1024).toFixed(0)+' KB':(n/1048576).toFixed(1)+' MB'
 const el=(tag,cls,txt)=>{const a=document.createElement(tag);if(cls)a.className=cls;if(txt!==undefined)a.textContent=txt;return a}
@@ -49,8 +50,7 @@ function add(files){
  $('error').textContent=ignored.join('\n');$('status').textContent='';$('progress').hidden=true;draw()
 }
 $('choose').onclick=()=>$('files').click();$('files').onchange=()=>{add([...$('files').files]);$('files').value=''}
-for(const e of ['dragenter','dragover'])$('drop').addEventListener(e,ev=>{ev.preventDefault();$('drop').classList.add('over')})
-$('drop').ondragleave=()=>$('drop').classList.remove('over');$('drop').ondrop=ev=>{ev.preventDefault();$('drop').classList.remove('over');add([...ev.dataTransfer.files])}
+bindDropzone($('drop'),files=>add(files),{disabled:()=>Boolean(active)||packing})
 for(const [id,type] of [['pdfSettings','pdf'],['imageSettings','image']]){
  $(id).addEventListener('input',ev=>{if(active||packing)return;invalidateArchive();for(const r of rows)if(r.type===type)forget(r)
   if(ev.target.id==='pdfAction')clearSecret();$('status').textContent='';$('progress').hidden=true;draw()})

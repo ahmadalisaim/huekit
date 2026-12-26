@@ -1,4 +1,5 @@
 import {registerWorkflowReceiver,chooseWorkflowFile} from '../../shared/workflow.js'
+import {bindDropzone} from '../../shared/dropzone.js'
 const $=id=>document.getElementById(id)
 const status=text=>{$('status').textContent=text}
 const LIMIT=30_000_000
@@ -29,5 +30,5 @@ $('run').onclick=()=>{
  }catch{stop();forget();status('The local engine could not start. No copy was created.');update()}
 }
 window.addEventListener('pagehide',reset);update()
-
+bindDropzone($('drop'),files=>{if(files.length>1){status('Choose one PDF at a time.');return}if(files[0])chooseWorkflowFile($('file'),files[0])},{disabled:()=>Boolean(worker)})
 registerWorkflowReceiver('protect-pdf',()=>!chosen()&&!worker,f=>chooseWorkflowFile($('file'),f)&&chosen()?.size===f.size)

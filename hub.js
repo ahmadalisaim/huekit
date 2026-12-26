@@ -74,7 +74,7 @@ clear.addEventListener('click',()=>{
 function renderCatalog() {
   const terms = search.value.toLowerCase().trim().split(/\s+/).filter(Boolean)
   const matches = tools.filter(tool => (selected === 'All' || selected === tool.category) &&
-    terms.every(term => [tool.title, tool.summary, tool.category, ...tool.keywords].join(' ').toLowerCase().includes(term)))
+    terms.every(term => [tool.title, tool.summary, tool.category, ...tool.keywords, ...(tool.badges || [])].join(' ').toLowerCase().includes(term)))
   for (const button of categories.children) button.setAttribute('aria-pressed', String(button.textContent === selected))
   const { favorites } = readDiscovery(), fragment = document.createDocumentFragment()
   for (const category of groups) {
@@ -87,18 +87,24 @@ function renderCatalog() {
     head.append(heading,el('span','group-count',String(members.length)))
     const cards=el('div','group-cards')
     for (const item of members) {
-      const id=toolId(item), tile=el('div','catalog-tile'), link=el('a','card')
+      const id=toolId(item), isPinned=favorites.includes(id), tile=el('div','catalog-tile'+(isPinned?' is-pinned':'')), link=el('a','card')
       link.href=item.path;link.dataset.tool=id
       const symbol=el('span','card-icon');symbol.append(icon(id))
       const label=el('div','card-copy')
       label.append(el('h4','',item.title), el('p','',item.summary))
+      if (item.badges?.length) {
+        const badgeRow=el('div','card-badges')
+        for (const badge of item.badges) badgeRow.append(el('span','card-badge',badge))
+        label.append(badgeRow)
+      }
       link.append(symbol,label)
       const pin=el('button','catalog-pin')
-      pin.type='button';pin.dataset.pin=id;pin.setAttribute('aria-pressed',String(favorites.includes(id)))
-      pin.setAttribute('aria-label','Pin '+item.title); pin.title=(favorites.includes(id)?'Unpin ':'Pin ')+item.title
+      pin.type='button';pin.dataset.pin=id;pin.setAttribute('aria-pressed',String(isPinned))
+      pin.setAttribute('aria-label','Pin '+item.title); pin.title=(isPinned?'Unpin ':'Pin ')+item.title
       pin.append(icon('star'))
       pin.addEventListener('click',()=>{
         const s=toggleFavorite(id), on=s.favorites.includes(id)
+        tile.classList.toggle('is-pinned',on)
         pin.setAttribute('aria-pressed',String(on));pin.title=(on?'Unpin ':'Pin ')+item.title
         if(on)shelf='favorites'
         renderShortcuts()
@@ -157,7 +163,7 @@ function renderPalette() {
     cmdMatches = ordered.map(id => byId.get(id)).filter(Boolean)
   } else {
     const q = terms.join(' ')
-    cmdMatches = tools.filter(tool => terms.every(term => [tool.title, tool.summary, tool.category, ...tool.keywords].join(' ').toLowerCase().includes(term)))
+    cmdMatches = tools.filter(tool => terms.every(term => [tool.title, tool.summary, tool.category, ...tool.keywords, ...(tool.badges || [])].join(' ').toLowerCase().includes(term)))
       .sort((a, b) => {
         const at = a.title.toLowerCase(), bt = b.title.toLowerCase()
         const as = at.startsWith(q) ? 0 : at.includes(q) ? 1 : 2
