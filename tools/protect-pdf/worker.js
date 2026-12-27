@@ -15,7 +15,7 @@ async function preflight(bytes){
  if(o instanceof PDFArray)for(const value of o.asArray())todo.push(value)
  }return null
 }
-self.onmessage=async({data:{file,password,engine}})=>{
+self.onmessage=async({data:{file,password,engine,permissions}})=>{
  try{
  if(!file?.size||file.size>30_000_000||typeof password!=='string'||password.trim().length<8||/[\x00-\x1f\x7f]/.test(password)||new TextEncoder().encode(password).length>127||new URL(engine).origin!==self.location.origin)throw Error()
  const bytes=new Uint8Array(await file.arrayBuffer());
@@ -24,7 +24,7 @@ self.onmessage=async({data:{file,password,engine}})=>{
  const refusal=await preflight(bytes)
  if(refusal){self.postMessage({error:refusal});return}
  const owner=Array.from(crypto.getRandomValues(new Uint8Array(32)),x=>x.toString(16).padStart(2,'0')).join('')
- const result=await encrypt(bytes,{userPassword:password,ownerPassword:owner})
+ const result=await encrypt(bytes,{userPassword:password,ownerPassword:owner,permissions})
  if(result.warnings.length||!result.bytes.length)throw Error()
  const test=await run(['--requires-password','input.pdf'],{'input.pdf':result.bytes})
  if(test.exitCode!==0)throw Error()

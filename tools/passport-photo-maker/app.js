@@ -10,7 +10,9 @@ const bgWorkerBase = new URL('../../background-remover/', document.location.href
 
 let sourceImg = null // HTMLCanvasElement (capped at 3072px edge)
 let cutoutMask = null // 320x320 alpha mask canvas from u2netp worker
-let worker = null
+let warmWorker = null
+let runningBg = false
+let bgJobId = 0
 let fileName = 'passport-photo'
 let loadVersion = 0
 let busyExport = false
@@ -40,8 +42,46 @@ function activeSpec() {
 }
 
 function stopWorker() {
-  worker?.terminate()
-  worker = null
+  warmWorker?.terminate()
+  warmWorker = null
+  runningBg = false
+}
+
+function autoFrameFromMask() {
+  if (!cutoutMask || !sourceImg) return
+  const g = cutoutMask.getContext('2d')
+  const { data, width: mw, height: mh } = g.getImageData(0, 0, cutoutMask.width, cutoutMask.height)
+  let topY = mh
+  for (let y = 0; y < mh; y++) {
+    for (let x = 0; x < mw; x++) {
+      if (data[(y * mw + x) * 4 + 3] > 128) { topY = y; break }
+    }
+    if (topY < mh) break
+  }
+  if (topY >= mh) return
+  // Measure horizontal center of the upper 35% of the foreground (head region)
+  const headBandEnd = Math.min(mh, Math.round(topY + mh * 0.35))
+  let sumX = 0, count = 0
+  for (let y = topY; y < headBandEnd; y++) {
+    for (let x = 0; x < mw; x++) {
+      if (data[(y * mw + x) * 4 + 3] > 128) { sumX += x; count++ }
+    }
+  }
+  if (!count) return
+  const cxNorm = sumX / count / mw // 0..1 in source
+  const topNorm = topY / mh // 0..1 in source
+  const spec = activeSpec()
+  const targetCrown = Math.max(0.06, spec.eyeFromTop - spec.headRatio * 0.45)
+  const outW = mmToPx(spec.wMm), outH = mmToPx(spec.hMm)
+  const coverScale = Math.max(outW / sourceImg.width, outH / sourceImg.height)
+  const drawnW = sourceImg.width * coverScale * zoom
+  const drawnH = sourceImg.height * coverScale * zoom
+  panX = Math.max(-0.5, Math.min(0.5, ((0.5 - cxNorm) * drawnW) / outW))
+  const crownOffset = (topNorm - 0.5) * drawnH
+  const desiredCrownOffset = (targetCrown - 0.5) * outH
+  panY = Math.max(-0.5, Math.min(0.5, (desiredCrownOffset - crownOffset) / outH))
+  updateControls()
+  say('Auto-framed head to biometric guide. Drag or zoom to fine-tune.')
 }
 
 function buildSourceCanvas() {
@@ -89,7 +129,6 @@ function renderCropped(outW, outH, { includeGuide = false } = {}) {
     const centerY = (crownY + chinY) / 2
 
     g.save()
-    // Subtle outer vignette around the oval
     g.strokeStyle = 'rgba(92, 60, 196, 0.85)'
     g.lineWidth = Math.max(1.5, outW / 220)
     g.setLineDash([Math.max(4, outW / 60), Math.max(3, outW / 75)])
@@ -97,7 +136,6 @@ function renderCropped(outW, outH, { includeGuide = false } = {}) {
     g.ellipse(outW / 2, centerY, headW / 2, (chinY - crownY) / 2, 0, 0, Math.PI * 2)
     g.stroke()
 
-    // Eye line + crown/chin tick marks
     g.strokeStyle = 'rgba(24, 115, 77, 0.8)'
     g.setLineDash([3, 3])
     g.beginPath()
@@ -114,7 +152,6 @@ function renderCropped(outW, outH, { includeGuide = false } = {}) {
     g.lineTo(outW * 0.64, chinY)
     g.stroke()
 
-    // Subtle label
     g.fillStyle = 'rgba(24, 115, 77, 0.92)'
     g.font = `700 ${Math.max(10, Math.round(outW / 34))}px system-ui, sans-serif`
     g.fillText('EYE LINE', outW * 0.15, eyeY - 4)
@@ -147,15 +184,17 @@ function drawStage() {
     const grid = computeSheetGrid(spec.wMm, spec.hMm, $('sheet-size').value)
     const sheetSpec = SHEETS[$('sheet-size').value] || SHEETS['4x6']
     $('sheet-meta').textContent = `${grid.count} photos (${grid.cols} × ${grid.rows}) on ${sheetSpec.label} · exact 100% scale`
-    $('dl-pdf').disabled = busyExport || Boolean(worker)
+    $('dl-pdf').disabled = busyExport || runningBg
+    $('dl-sheet-jpg').disabled = busyExport || runningBg
   } catch (err) {
     $('sheet-meta').textContent = err.message
     $('dl-pdf').disabled = true
+    $('dl-sheet-jpg').disabled = true
   }
 }
 
 function updateControls() {
-  const busy = Boolean(worker) || busyExport
+  const busy = runningBg || busyExport
   $('work').hidden = !sourceImg
   $('custom-dims').hidden = $('preset').value !== 'custom'
   $('zoom-val').textContent = `${Math.round(zoom * 100)}%`
@@ -164,13 +203,15 @@ function updateControls() {
 
   $('remove-bg').disabled = busy || !sourceImg
   $('remove-bg').textContent = cutoutMask ? 'Re-run AI cutout' : 'Remove background (AI)'
-  $('cancel-bg').hidden = !worker
+  $('cancel-bg').hidden = !runningBg
+  $('auto-frame').hidden = !cutoutMask
   $('use-cutout-wrap').hidden = !cutoutMask
   $('swatch-wrap').hidden = !cutoutMask || !$('use-cutout').checked
 
   $('dl-jpg').disabled = busy || !sourceImg
   $('dl-png').disabled = busy || !sourceImg
   $('dl-pdf').disabled = busy || !sourceImg
+  $('dl-sheet-jpg').disabled = busy || !sourceImg
 
   for (const btn of $('swatches').children) {
     btn.setAttribute('aria-pressed', String(btn.dataset.hex === bgColor))
@@ -191,6 +232,42 @@ async function exportSingle(mime = 'image/jpeg') {
   if (!blob) throw Error('Could not export the photo.')
   const ext = mime === 'image/png' ? 'png' : 'jpg'
   return new File([blob], `${fileName}-${spec.id}-300dpi.${ext}`, { type: mime })
+}
+
+async function exportSheetJpg() {
+  if (!sourceImg) throw Error('Choose a photo first.')
+  const spec = activeSpec()
+  const sheetId = $('sheet-size').value
+  const grid = computeSheetGrid(spec.wMm, spec.hMm, sheetId)
+  const ptToPx = 300 / 72
+  const W = Math.round(grid.sheetW * ptToPx)
+  const H = Math.round(grid.sheetH * ptToPx)
+  const photoW = Math.round(grid.photoW * ptToPx)
+  const photoH = Math.round(grid.photoH * ptToPx)
+  const tile = renderCropped(photoW, photoH, { includeGuide: false })
+  const sheet = dim(W, H)
+  const g = sheet.getContext('2d', { alpha: false })
+  g.fillStyle = '#ffffff'
+  g.fillRect(0, 0, W, H)
+  const cutGuides = $('cut-guides').checked
+  for (let r = 0; r < grid.rows; r++) {
+    for (let c = 0; c < grid.cols; c++) {
+      const x = Math.round((grid.startX + c * (grid.photoW + grid.gap)) * ptToPx)
+      const yTopPt = grid.startYTop - r * (grid.photoH + grid.gap)
+      const y = Math.round((grid.sheetH - yTopPt) * ptToPx)
+      g.drawImage(tile, x, y, photoW, photoH)
+      if (cutGuides) {
+        g.strokeStyle = '#c8c6d0'
+        g.lineWidth = 1.5
+        g.strokeRect(x, y, photoW, photoH)
+      }
+    }
+  }
+  tile.width = tile.height = 1
+  const blob = await new Promise(res => sheet.toBlob(res, 'image/jpeg', 0.96))
+  sheet.width = sheet.height = 1
+  if (!blob) throw Error('Could not create Kiosk JPG sheet.')
+  return new File([blob], `huekit-id-sheet-${Math.round(spec.wMm)}x${Math.round(spec.hMm)}mm-${sheetId}-300dpi.jpg`, { type: 'image/jpeg' })
 }
 
 async function exportSheetPdf() {
@@ -218,7 +295,7 @@ const setExportBusy = on => {
 const photoHandoff = mountResultActions($('photo-handoff'), {
   source: 'passport-photo-maker',
   mime: 'image/png',
-  enabled: () => Boolean(sourceImg) && !worker && !busyExport,
+  enabled: () => Boolean(sourceImg) && !runningBg && !busyExport,
   file: () => exportSingle('image/png'),
   status: msg => say(msg),
   busy: setExportBusy,
@@ -230,7 +307,7 @@ const photoHandoff = mountResultActions($('photo-handoff'), {
 const pdfHandoff = mountResultActions($('pdf-handoff'), {
   source: 'passport-photo-maker',
   mime: 'application/pdf',
-  enabled: () => Boolean(sourceImg) && !worker && !busyExport,
+  enabled: () => Boolean(sourceImg) && !runningBg && !busyExport,
   file: exportSheetPdf,
   status: msg => say(msg),
   busy: setExportBusy,
@@ -283,7 +360,7 @@ function resetFraming() {
 async function openImageFile(f) {
   if (!f) return false
   const v = ++loadVersion
-  stopWorker()
+  if (runningBg) stopWorker()
   if (f.size > 25 * 1024 * 1024) {
     say('Choose an image smaller than 25 MB.', true)
     return false
@@ -337,7 +414,7 @@ bindDropzone(
     }
     if (files[0]) void openImageFile(files[0])
   },
-  { disabled: () => Boolean(worker) || busyExport }
+  { disabled: () => runningBg || busyExport }
 )
 
 // Interactive pan dragging on the crop canvas
@@ -365,6 +442,7 @@ $('preset').onchange = updateControls
 $('custom-w').oninput = updateControls
 $('custom-h').oninput = updateControls
 $('show-guide').onchange = drawStage
+$('auto-frame').onclick = autoFrameFromMask
 $('reset-crop').onclick = resetFraming
 $('sheet-size').onchange = updateControls
 $('cut-guides').onchange = updateControls
@@ -374,25 +452,26 @@ $('zoom').oninput = e => { zoom = Number(e.target.value) / 100; updateControls()
 $('rotate').oninput = e => { rotation = Number(e.target.value); updateControls() }
 $('bright').oninput = e => { brightness = Number(e.target.value); updateControls() }
 
-// On-device AI background removal (reuses HueKit's bundled u2netp worker)
+// On-device AI background removal (warm persistent u2netp worker)
 $('remove-bg').onclick = () => {
-  if (!sourceImg || worker) return
+  if (!sourceImg || runningBg) return
   const c = dim(320, 320)
   const g = c.getContext('2d')
   g.fillStyle = '#ffffff'
   g.fillRect(0, 0, 320, 320)
   g.drawImage(sourceImg, 0, 0, 320, 320)
   const rgba = g.getImageData(0, 0, 320, 320).data
+  const myJob = ++bgJobId
   const fail = msg => { stopWorker(); say(msg, true); updateControls() }
   try {
-    const active = new Worker(bgWorkerBase + 'worker.js', { type: 'module' })
-    worker = active
+    if (!warmWorker) warmWorker = new Worker(bgWorkerBase + 'worker.js', { type: 'module' })
+    runningBg = true
     updateControls()
     say('Starting on-device AI cutout…')
-    active.onerror = () => fail('The local AI cutout engine could not start.')
-    active.onmessage = ({ data }) => {
-      if (worker !== active) return
-      if (data.error) { fail('Could not remove background. ' + data.error); return }
+    warmWorker.onerror = () => fail('The local AI cutout engine could not start.')
+    warmWorker.onmessage = ({ data }) => {
+      if (!runningBg || data.jobId !== myJob) return
+      if (data.error) { runningBg = false; say('Could not remove background. ' + data.error, true); updateControls(); return }
       if (data.message) { say(data.message); return }
       const m = dim(320, 320)
       const mg = m.getContext('2d')
@@ -401,11 +480,11 @@ $('remove-bg').onclick = () => {
       mg.putImageData(imgData, 0, 0)
       cutoutMask = m
       $('use-cutout').checked = true
-      stopWorker()
-      say('Background replaced. Choose a fill swatch or download your photo.')
+      runningBg = false
+      say('Background replaced. Use Auto-frame head, choose a fill swatch, or download.')
       updateControls()
     }
-    active.postMessage({ base: bgWorkerBase, rgba }, [rgba.buffer])
+    warmWorker.postMessage({ base: bgWorkerBase, rgba, jobId: myJob }, [rgba.buffer])
   } catch {
     fail('This browser could not start the local AI cutout engine.')
   }
@@ -461,12 +540,27 @@ $('dl-pdf').onclick = async () => {
   }
 }
 
+$('dl-sheet-jpg').onclick = async () => {
+  if (!sourceImg || busyExport) return
+  setExportBusy(true)
+  say('Creating 300 DPI Kiosk JPG print sheet…')
+  try {
+    const file = await exportSheetJpg()
+    triggerDownload(file)
+    say(`Downloaded ${file.name}. Ready for photo kiosk printing.`)
+  } catch (err) {
+    say(err?.message || 'Could not create Kiosk JPG sheet.', true)
+  } finally {
+    setExportBusy(false)
+  }
+}
+
 window.addEventListener('pagehide', () => {
   stopWorker()
 })
 
 registerWorkflowReceiver(
   'passport-photo-maker',
-  () => !sourceImg && !worker && !busyExport,
+  () => !sourceImg && !runningBg && !busyExport,
   file => openImageFile(file)
 )

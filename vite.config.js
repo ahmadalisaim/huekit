@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url'
 const entry = path => fileURLToPath(new URL(path, import.meta.url))
 export default defineConfig({
   base: './',
+  worker: { format: 'es' },
   plugins: [converterResources,{name:'tool-visits',transformIndexHtml:{order:'pre',handler(html,ctx){return /^\/tools\/[a-z0-9-]+\/index\.html$/.test(ctx.path)?html.replace('</head>','<script type="module" src="/tools/visit.js"></script></head>'):html}}}],
   build: {
     rolldownOptions: {

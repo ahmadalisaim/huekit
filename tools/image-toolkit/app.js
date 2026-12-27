@@ -25,8 +25,57 @@ $('choose').onclick=()=>$('files').click();$('clear').onclick=()=>{items.forEach
 bindDropzone($('drop'),files=>void add(files),{disabled:()=>busy})
 $('workspace').addEventListener('input',invalidate)
 function settings(){return {mode:$('resize').value,width:$('w').valueAsNumber,height:$('h').valueAsNumber,percent:$('pct').valueAsNumber,lock:$('lock').checked,crop:['left','top','right','bottom'].map(id=>$(id).valueAsNumber),format:$('format').value,quality:$('quality').valueAsNumber}}
+async function runBatchTransform(list, s, onProgress) {
+  const canOffscreen = typeof OffscreenCanvas !== 'undefined' && typeof createImageBitmap === 'function' && typeof Worker !== 'undefined'
+  if (!canOffscreen || list.length <= 1) {
+    const out = new Array(list.length)
+    for (let idx = 0; idx < list.length; idx++) {
+      onProgress(idx + 1)
+      try { out[idx] = { ok: await transform(list[idx].file, s, list[idx].type) } }
+      catch (e) { out[idx] = { error: e?.message || 'Cannot process this image.' } }
+    }
+    return out
+  }
+  const poolSize = Math.min(4, Math.max(2, navigator.hardwareConcurrency || 2), list.length)
+  const workers = Array.from({ length: poolSize }, () => new Worker(new URL('./worker.js', import.meta.url), { type: 'module' }))
+  const out = new Array(list.length)
+  let next = 0, finished = 0
+  const runWorker = w => new Promise(resolve => {
+    const dispatch = () => {
+      if (next >= list.length) { resolve(); return }
+      const idx = next++
+      const item = list[idx]
+      w.onmessage = ({ data }) => {
+        if (data.error) out[idx] = { error: data.error }
+        else out[idx] = { ok: { blob: data.blob, width: data.width, height: data.height } }
+        onProgress(++finished)
+        dispatch()
+      }
+      w.onerror = () => {
+        out[idx] = { error: 'Cannot process this image.' }
+        onProgress(++finished)
+        dispatch()
+      }
+      w.postMessage({ id: idx, file: item.file, settings: s, providedType: item.type })
+    }
+    dispatch()
+  })
+  try { await Promise.all(workers.map(runWorker)) }
+  finally { workers.forEach(w => w.terminate()) }
+  return out
+}
 $('run').onclick=async()=>{if(busy)return;busy=true;items.forEach(free);draw();$('error').textContent='';const s=settings(),used=new Set();let done=0,bytes=0
- try{for(const [index,i] of items.entries()){try{$('status').textContent='Processing '+(index+1)+' of '+items.length+'…';const out=await transform(i.file,s,i.type);if(bytes+out.blob.size>100*MB)throw Error('Batch output exceeds 100 MB; use fewer images or smaller dimensions.');bytes+=out.blob.size;i.out=out;i.url=URL.createObjectURL(out.blob);i.name=outputName(i.file.name,out.blob.type,used);done++}catch(e){i.error=e.message||'Cannot process this image.'}}}finally{busy=false;draw();$('status').textContent=done+' of '+items.length+' ready. '+(done<items.length?'Check the messages beside your images.':'Choose a download below.')}}
+ try{
+  $('status').textContent='Processing 0 of '+items.length+'…'
+  const results=await runBatchTransform(items,s,n=>{$('status').textContent='Processing '+n+' of '+items.length+'…'})
+  for(let idx=0;idx<items.length;idx++){
+   const i=items[idx],r=results[idx]
+   if(r.error){i.error=r.error;continue}
+   const out=r.ok
+   if(bytes+out.blob.size>100*MB){i.error='Batch output exceeds 100 MB; use fewer images or smaller dimensions.';continue}
+   bytes+=out.blob.size;i.out=out;i.url=URL.createObjectURL(out.blob);i.name=outputName(i.file.name,out.blob.type,used);done++
+  }
+ }finally{busy=false;draw();$('status').textContent=done+' of '+items.length+' ready. '+(done<items.length?'Check the messages beside your images.':'Choose a download below.')}}
 $('zip').onclick=async()=>{if(busy)return;busy=true;draw();try{const archive=Object.create(null);for(const i of items.filter(i=>i.out))archive[i.name]=new Uint8Array(await i.out.blob.arrayBuffer());const url=URL.createObjectURL(new Blob([zipSync(archive,{level:0})],{type:'application/zip'})),a=make('a','');a.href=url;a.download='huekit-images.zip';a.click();setTimeout(()=>URL.revokeObjectURL(url),60000)}catch{$('error').textContent='Could not create ZIP. Download images individually.'}finally{busy=false;draw()}}
 draw()
 registerWorkflowReceiver('image-toolkit',()=>!busy&&!items.length,async file=>{await add([file]);return items.some(i=>i.file===file)})

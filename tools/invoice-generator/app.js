@@ -50,6 +50,25 @@ function addItemRow({ description = '', qty = 1, rate = 0 } = {}) {
   itemsList.append(row)
 }
 
+const PROFILE_KEY = 'huekit.invoice.profile.v1'
+
+function buildSepaPayload({ fromName, sepaIban, sepaBic, number, total }) {
+  const iban = String(sepaIban || '').replace(/\s+/g, '').toUpperCase()
+  const name = String(fromName || '').trim().slice(0, 70)
+  if (!/^[A-Z]{2}\d{2}[A-Z0-9]{11,30}$/.test(iban) || !name) return ''
+  const bic = String(sepaBic || '').replace(/\s+/g, '').toUpperCase()
+  const amt = total > 0 ? 'EUR' + total.toFixed(2) : ''
+  const ref = String(number || '').trim().slice(0, 140)
+  return ['BCD', '002', '1', 'SCT', bic, name, iban, amt, '', '', ref].join('\n')
+}
+
+function nextNumber(num) {
+  const m = String(num || '').match(/^(.*?)(\d+)$/)
+  if (!m) return num || 'INV-1001'
+  const next = String(Number(m[2]) + 1).padStart(m[2].length, '0')
+  return m[1] + next
+}
+
 function readData() {
   const f = form.elements
   const items = [...itemsList.querySelectorAll('.item-row')].map(row => ({
@@ -57,7 +76,7 @@ function readData() {
     qty: Number(row.querySelector('.qty-input').value) || 0,
     rate: Number(row.querySelector('.rate-input').value) || 0,
   }))
-  return {
+  const base = {
     kind: f.kind.value,
     number: f.number.value,
     issueDate: f.issueDate.value,
@@ -78,14 +97,23 @@ function readData() {
     discountType: f.discountType.value,
     shipping: Number(f.shipping.value) || 0,
     notes: f.notes.value,
+    qrMode: f.qrMode.value,
+    sepaIban: f.sepaIban.value,
+    sepaBic: f.sepaBic.value,
     qrValue: f.qrValue.value,
     qrLabel: f.qrLabel.value,
     items,
     logo: logo ? { bytes: logo.bytes, type: logo.type } : null,
   }
+  if (base.qrMode === 'sepa') {
+    const totals = computeTotals(base)
+    base.qrValue = buildSepaPayload({ ...base, total: totals.total })
+    base.qrLabel = 'SEPA / EPC Transfer'
+  }
+  return base
 }
 
-function drawPreviewQr(value, label) {
+function drawPreviewQr(value, label, subtitle) {
   const wrap = $('pv-qr-wrap')
   const trimmed = String(value || '').trim()
   if (!trimmed) {
@@ -103,7 +131,7 @@ function drawPreviewQr(value, label) {
     g.fillStyle = '#15151a'
     for (const [x, y, w] of out.lines) g.fillRect(x * out.scale, y * out.scale, w * out.scale, out.scale)
     $('pv-qr-label').textContent = String(label || 'Scan to pay').trim() || 'Scan to pay'
-    $('pv-qr-val').textContent = trimmed
+    $('pv-qr-val').textContent = subtitle || trimmed
     wrap.hidden = false
   } catch {
     wrap.hidden = true
@@ -125,6 +153,8 @@ function refresh() {
   $('paid-wrap').hidden = isReceipt
   $('to-heading').textContent = isReceipt ? 'Received from (Customer)' : 'Bill to (Client)'
   form.elements.accentCustom.hidden = form.elements.accentPreset.value !== 'Custom'
+  $('qr-link-wrap').hidden = data.qrMode !== 'link'
+  $('qr-sepa-wrap').hidden = data.qrMode !== 'sepa'
   $('page-meta').textContent = (data.paper === 'letter' ? 'US Letter' : 'A4') + ' · PDF'
 
   // Line row amounts
@@ -212,7 +242,8 @@ function refresh() {
   const hasNotes = Boolean(data.notes.trim())
   $('pv-notes-wrap').hidden = !hasNotes
   $('pv-notes').textContent = data.notes.trim()
-  drawPreviewQr(data.qrValue, data.qrLabel)
+  const qrSub = data.qrMode === 'sepa' ? data.sepaIban.trim().toUpperCase() : data.qrValue
+  drawPreviewQr(data.qrValue, data.qrLabel, qrSub)
 
   handoff?.refresh()
 }
@@ -252,6 +283,18 @@ function clearLogo() {
   $('pv-logo').hidden = true
 }
 
+function applyLogoBytes(bytes, type) {
+  clearLogo()
+  const blob = new Blob([bytes], { type })
+  const url = URL.createObjectURL(blob)
+  logo = { bytes, type, url }
+  $('logo-thumb').src = url
+  $('logo-thumb').hidden = false
+  $('logo-clear').hidden = false
+  $('pv-logo').src = url
+  $('pv-logo').hidden = false
+}
+
 $('logo-file').onchange = async e => {
   const f = e.target.files[0]
   e.target.value = ''
@@ -260,15 +303,7 @@ $('logo-file').onchange = async e => {
     say('Choose a PNG or JPEG logo under 5 MB.', true)
     return
   }
-  const bytes = new Uint8Array(await f.arrayBuffer())
-  clearLogo()
-  const url = URL.createObjectURL(f)
-  logo = { bytes, type: f.type, url }
-  $('logo-thumb').src = url
-  $('logo-thumb').hidden = false
-  $('logo-clear').hidden = false
-  $('pv-logo').src = url
-  $('pv-logo').hidden = false
+  applyLogoBytes(new Uint8Array(await f.arrayBuffer()), f.type)
   say('')
   refresh()
 }
@@ -278,6 +313,148 @@ $('logo-clear').onclick = () => {
   refresh()
 }
 
+function syncProfileButtons() {
+  let has = false
+  try { has = Boolean(localStorage.getItem(PROFILE_KEY)) } catch {}
+  $('clear-profile').hidden = !has
+}
+
+function loadSavedProfile() {
+  try {
+    const raw = localStorage.getItem(PROFILE_KEY)
+    if (!raw) return false
+    const p = JSON.parse(raw)
+    const f = form.elements
+    if (p.fromName) f.fromName.value = p.fromName
+    if (p.fromEmail) f.fromEmail.value = p.fromEmail
+    if (p.fromAddress) f.fromAddress.value = p.fromAddress
+    if (p.currency) f.currency.value = p.currency
+    if (p.paper) f.paper.value = p.paper
+    if (p.accentPreset) f.accentPreset.value = p.accentPreset
+    if (p.accentCustom) f.accentCustom.value = p.accentCustom
+    if (p.notes) f.notes.value = p.notes
+    if (p.sepaIban) f.sepaIban.value = p.sepaIban
+    if (p.sepaBic) f.sepaBic.value = p.sepaBic
+    if (p.lastNumber) f.number.value = nextNumber(p.lastNumber)
+    if (p.logoDataUrl && /^data:image\/(png|jpeg);base64,/.test(p.logoDataUrl)) {
+      const [head, b64] = p.logoDataUrl.split(',')
+      const type = head.includes('jpeg') ? 'image/jpeg' : 'image/png'
+      const bin = atob(b64)
+      const bytes = new Uint8Array(bin.length)
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i)
+      applyLogoBytes(bytes, type)
+    }
+    return true
+  } catch {
+    return false
+  }
+}
+
+$('save-profile').onclick = () => {
+  const f = form.elements
+  let logoDataUrl = ''
+  if (logo?.bytes && logo.bytes.length <= 250 * 1024) {
+    let bin = ''
+    for (let i = 0; i < logo.bytes.length; i += 8192) bin += String.fromCharCode(...logo.bytes.subarray(i, i + 8192))
+    logoDataUrl = `data:${logo.type};base64,${btoa(bin)}`
+  }
+  const profile = {
+    fromName: f.fromName.value,
+    fromEmail: f.fromEmail.value,
+    fromAddress: f.fromAddress.value,
+    currency: f.currency.value,
+    paper: f.paper.value,
+    accentPreset: f.accentPreset.value,
+    accentCustom: f.accentCustom.value,
+    notes: f.notes.value,
+    sepaIban: f.sepaIban.value,
+    sepaBic: f.sepaBic.value,
+    lastNumber: f.number.value,
+    logoDataUrl,
+  }
+  try {
+    localStorage.setItem(PROFILE_KEY, JSON.stringify(profile))
+    syncProfileButtons()
+    say('Business profile saved locally in this browser. Next invoice will auto-increment.')
+  } catch {
+    say('Could not save business profile (storage unavailable or logo too large).', true)
+  }
+}
+
+$('clear-profile').onclick = () => {
+  try { localStorage.removeItem(PROFILE_KEY) } catch {}
+  syncProfileButtons()
+  say('Saved business profile cleared.')
+}
+
+$('save-draft').onclick = () => {
+  const f = form.elements
+  const draft = {
+    version: 1,
+    kind: f.kind.value,
+    number: f.number.value,
+    issueDate: f.issueDate.value,
+    dueDate: f.dueDate.value,
+    paymentMethod: f.paymentMethod.value,
+    currency: f.currency.value,
+    paper: f.paper.value,
+    accentPreset: f.accentPreset.value,
+    accentCustom: f.accentCustom.value,
+    paid: f.paid.checked,
+    fromName: f.fromName.value,
+    fromEmail: f.fromEmail.value,
+    fromAddress: f.fromAddress.value,
+    toName: f.toName.value,
+    toEmail: f.toEmail.value,
+    toAddress: f.toAddress.value,
+    taxRate: f.taxRate.value,
+    discount: f.discount.value,
+    discountType: f.discountType.value,
+    shipping: f.shipping.value,
+    notes: f.notes.value,
+    qrMode: f.qrMode.value,
+    qrValue: f.qrValue.value,
+    qrLabel: f.qrLabel.value,
+    sepaIban: f.sepaIban.value,
+    sepaBic: f.sepaBic.value,
+    items: [...itemsList.querySelectorAll('.item-row')].map(row => ({
+      description: row.querySelector('.desc-input').value,
+      qty: Number(row.querySelector('.qty-input').value) || 0,
+      rate: Number(row.querySelector('.rate-input').value) || 0,
+    })),
+  }
+  const blob = new Blob([JSON.stringify(draft, null, 2)], { type: 'application/json' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = `huekit-draft-${(draft.number || 'invoice').replace(/[^\w-]+/g, '-')}.json`
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(url), 60000)
+  say('Draft JSON saved locally.')
+}
+
+$('load-draft').onchange = async e => {
+  const file = e.target.files[0]
+  e.target.value = ''
+  if (!file) return
+  try {
+    const draft = JSON.parse(await file.text())
+    const f = form.elements
+    for (const key of ['kind', 'number', 'issueDate', 'dueDate', 'paymentMethod', 'currency', 'paper', 'accentPreset', 'accentCustom', 'fromName', 'fromEmail', 'fromAddress', 'toName', 'toEmail', 'toAddress', 'taxRate', 'discount', 'discountType', 'shipping', 'notes', 'qrMode', 'qrValue', 'qrLabel', 'sepaIban', 'sepaBic']) {
+      if (draft[key] !== undefined && f[key]) f[key].value = String(draft[key])
+    }
+    if (typeof draft.paid === 'boolean') f.paid.checked = draft.paid
+    if (Array.isArray(draft.items) && draft.items.length) {
+      itemsList.replaceChildren()
+      for (const it of draft.items.slice(0, 100)) addItemRow(it)
+    }
+    say(`Loaded draft from ${file.name}.`)
+    refresh()
+  } catch {
+    say('Could not load draft. Choose a valid HueKit invoice JSON file.', true)
+  }
+}
+
 function initBlank() {
   form.reset()
   clearLogo()
@@ -285,6 +462,8 @@ function initBlank() {
   form.elements.dueDate.value = isoDate(14)
   itemsList.replaceChildren()
   addItemRow({ description: '', qty: 1, rate: 0 })
+  loadSavedProfile()
+  syncProfileButtons()
   say('')
   refresh()
 }
@@ -310,8 +489,11 @@ function loadSample() {
   f.discountType.value = 'percent'
   f.shipping.value = '0'
   f.notes.value = 'Please pay within 14 days.\nIBAN: NL00TEST0123456789 · Reference: INV-2026-042'
+  f.qrMode.value = 'link'
   f.qrValue.value = 'https://pay.example.com/inv-2026-042'
   f.qrLabel.value = 'Scan to pay online'
+  f.sepaIban.value = 'NL91ABNA0417164300'
+  f.sepaBic.value = 'ABNANL2A'
   itemsList.replaceChildren()
   addItemRow({ description: 'Brand identity refresh & style guide', qty: 1, rate: 1200 })
   addItemRow({ description: 'Packaging design (3 SKUs)', qty: 3, rate: 220 })

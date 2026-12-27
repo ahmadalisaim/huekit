@@ -1,4 +1,4 @@
-import {kind,processOne,makeName,INPUT_LIMIT,OUTPUT_LIMIT,ZIP_LIMIT} from './operations.js'
+import {kind,processOne,createBatchSession,makeName,INPUT_LIMIT,OUTPUT_LIMIT,ZIP_LIMIT} from './operations.js'
 import { mountResultActions } from '../../shared/workflow-results.js'
 import { bindDropzone } from '../../shared/dropzone.js'
 const $=id=>document.getElementById(id), rows=[]
@@ -12,17 +12,19 @@ const pdfHelp={
  reduce:'Up to 60 MB each. If no smaller copy is found, the original is kept.',
  convert:'100 pages per PDF, 200 pages per run. Uses selectable text; for OCR or custom layouts, use PDF Converter.',
  extract:'One PDF per input. The range must exist in each file. Bookmarks, links and form behavior may not carry over.',
- protect:'One password for all PDFs in this run. At least 8 characters. Locked or signed files are skipped. Up to 30 MB each.'
+ protect:'One password for all PDFs in this run. At least 8 characters. Locked or signed files are skipped. Up to 30 MB each.',
+ unlock:'Remove a known password shared by all PDFs in this run (or leave blank for owner-restriction-only PDFs). Up to 30 MB each.'
 }
 function invalidateArchive(){if(archiveURL)URL.revokeObjectURL(archiveURL);archiveURL=null}
 function forget(r){if(r.url)URL.revokeObjectURL(r.url);r.url=null;r.blob=null;r.output='';r.state='Queued';r.note=''}
 function clearSecret(){$('pass').value='';$('confirm').value=''}
-function passwordOK(){const p=$('pass').value;return p.trim().length>=8&&!/[\x00-\x1f\x7f]/.test(p)&&new TextEncoder().encode(p).length<=127&&p===$('confirm').value}
+function passwordOK(){const action=$('pdfAction').value,p=$('pass').value;if(/[\x00-\x1f\x7f]/.test(p)||new TextEncoder().encode(p).length>127)return false;if(action==='unlock')return true;return p.trim().length>=8&&p===$('confirm').value}
 function config(){return {pdfAction:$('pdfAction').value,level:$('level').value,pdfFormat:$('pdfFormat').value,range:$('range').value.trim(),password:$('pass').value,imageFormat:$('imageFormat').value,scale:+$('size').value,quality:+$('quality').value}}
 function draw(){
- const busy=!!active||packing,action=$('pdfAction').value,hasPdf=rows.some(r=>r.type==='pdf'),needPass=queued().some(r=>r.type==='pdf')&&action==='protect',out=ready()
+ const busy=!!active||packing,action=$('pdfAction').value,hasPdf=rows.some(r=>r.type==='pdf'),needPass=queued().some(r=>r.type==='pdf')&&(action==='protect'||action==='unlock'),out=ready()
  $('work').hidden=!rows.length;$('pdfSettings').hidden=!hasPdf;$('imageSettings').hidden=!rows.some(r=>r.type==='image')
- $('levelLabel').hidden=action!=='reduce';$('convertLabel').hidden=action!=='convert';$('rangeLabel').hidden=action!=='extract';$('passwords').hidden=action!=='protect'
+ $('levelLabel').hidden=action!=='reduce';$('convertLabel').hidden=action!=='convert';$('rangeLabel').hidden=action!=='extract';$('passwords').hidden=action!=='protect'&&action!=='unlock'
+ $('confirmWrap').hidden=action!=='protect';$('passLabel').textContent=action==='unlock'?'Current password (blank for restrictions only)':'Opening password'
  $('pdfHelp').textContent=pdfHelp[action];$('heading').textContent='Your queue · '+rows.length
  $('choose').disabled=$('files').disabled=$('clear').disabled=$('pdfSettings').disabled=$('imageSettings').disabled=busy
  $('choose').textContent=rows.length?'Add more files':'Choose files'
@@ -60,20 +62,20 @@ $('clear').onclick=reset
 $('cancel').onclick=()=>{active?.abort();$('cancel').disabled=true;$('status').textContent='Stopping…'}
 $('run').onclick=async()=>{
  if($('run').disabled)return
- invalidateArchive();const s=config(),todo=queued(),ctrl=active=new AbortController(),used=new Set(ready().map(r=>r.output.toLowerCase())),tally={pages:0}
+ invalidateArchive();const s=config(),todo=queued(),ctrl=active=new AbortController(),used=new Set(ready().map(r=>r.output.toLowerCase())),tally={pages:0},session=createBatchSession()
  clearSecret();$('error').textContent='';$('progress').hidden=false;$('progress').max=todo.length;$('progress').value=0;$('cancel').disabled=false
  let index=0,bytes=ready().reduce((n,r)=>n+r.blob.size,0)
  try{for(const r of todo){
   if(ctrl.signal.aborted)break
   r.state='Processing';r.note='Opening file…';$('status').textContent='Processing '+(++index)+' of '+todo.length+': '+r.file.name;draw()
-  try{const result=await processOne(r,s,ctrl.signal,note=>{if(ctrl.signal.aborted||r.note===note)return;r.note=note;draw()},tally)
+  try{const result=await processOne(r,s,ctrl.signal,note=>{if(ctrl.signal.aborted||r.note===note)return;r.note=note;draw()},tally,session)
    if(ctrl.signal.aborted)throw Error('Stopped.')
    if(result.unchanged){r.state='Unchanged';r.note=result.note}
    else{if(bytes+result.blob.size>OUTPUT_LIMIT)throw Error('Results exceed 100 MB. Save and remove earlier results, then try again.')
     r.output=makeName(r.file.name,result.suffix,result.ext,used);r.url=URL.createObjectURL(result.blob);r.blob=result.blob;r.state='Ready';r.note=result.note;bytes+=result.blob.size}
   }catch(e){r.state=ctrl.signal.aborted?'Queued':'Failed';r.note=ctrl.signal.aborted?'':(e?.message||'Could not process this file.')}
   $('progress').value=index;draw();await new Promise(r=>setTimeout(r,0))
- }}finally{s.password='';active=null;const errors=rows.filter(r=>r.state==='Failed').length,untouched=rows.filter(r=>r.state==='Unchanged').length
+ }}finally{session.close();s.password='';active=null;const errors=rows.filter(r=>r.state==='Failed').length,untouched=rows.filter(r=>r.state==='Unchanged').length
  $('status').textContent=(ctrl.signal.aborted?'Stopped. ':'Finished. ')+ready().length+' ready'+(untouched?', '+untouched+' unchanged':'')+(errors?', '+errors+' failed':'')+'. Originals are unchanged.';draw()}
 }
 $('zip').onclick=async()=>{

@@ -12,7 +12,6 @@ const allowKeys=new Set(['Type','Subtype','Width','Height','BitsPerComponent','C
 const asNumber=(d,n)=>get(d,n) instanceof PDFNumber?get(d,n).asNumber():0
 
 // Refuse signature-bearing structures even inside a direct dictionary or array.
-// Indirect references need not be followed: all indirect objects are visited.
 function inspect(objects){
   if(objects.length>120000)throw err(tooBig)
   const seen=new Set(),pending=objects.map(x=>x[1]);let visited=0
@@ -29,17 +28,14 @@ function inspect(objects){
     for(const v of vals)if(v instanceof PDFDict||v instanceof PDFArray||v instanceof PDFRawStream)pending.push(v)
   }
 }
-// Accept only uncomplicated baseline/progressive RGB or grayscale JPEG streams.
-// Exclude orientation/color-profile metadata, unusual color spaces, decode
-// arrays, alpha/masks, and dictionaries whose semantics we don't handle.
+
 function colorProfile(b){
   let p=2,profile=null
   while(p<b.length-3&&b[p++]===255){while(b[p]===255)p++;const m=b[p++];if(m===218||m===217)break;const l=b[p]*256+b[p+1];if(l<2||p+l>b.length)break
     if(m===226){if(profile)return null;profile=b.subarray(p+2,p+l)}p+=l}
   return profile
 }
-// Only accept an embedded profile if it exactly matches this browser's own
-// sRGB canvas output; skip custom, split, or otherwise unknown profiles.
+
 let defaultProfile
 function browserProfile(){return defaultProfile??=(async()=>{
   try{const c=new OffscreenCanvas(16,16),g=c.getContext('2d',{colorSpace:'srgb'})
@@ -47,6 +43,7 @@ function browserProfile(){return defaultProfile??=(async()=>{
     return colorProfile(new Uint8Array(await(await c.convertToBlob({type:'image/jpeg',quality:.96})).arrayBuffer()))
   }catch{return null}
 })()}
+
 function compatibleJPEG(b,w,h,components,profile){
   if(b[0]!==255||b[1]!==216)return false
   let p=2,found=false
@@ -65,11 +62,9 @@ function compatibleJPEG(b,w,h,components,profile){
   }
   return false
 }
-async function reducePhoto(stream,setting){
-  if(!setting||typeof OffscreenCanvas==='undefined'||typeof createImageBitmap==='undefined')return null
+
+async function reduceJpegPhoto(stream,setting){
   const d=stream.dict,raw=stream.getContents()
-  if(raw.length<16384||!named(d,'Subtype','Image')||get(d,'Filter')!==key('DCTDecode')||asNumber(d,'BitsPerComponent')!==8)return null
-  if(!d.keys().every(k=>allowKeys.has(k.decodeText())))return null
   const colors=get(d,'ColorSpace'),components=colors===key('DeviceRGB')?3:colors===key('DeviceGray')?1:0
   const w=asNumber(d,'Width'),h=asNumber(d,'Height')
   if(!components||!Number.isInteger(w)||!Number.isInteger(h)||w<=0||h<=0||w*h>16000000||!compatibleJPEG(raw,w,h,components,await browserProfile()))return null
@@ -87,6 +82,55 @@ async function reducePhoto(stream,setting){
     return PDFRawStream.of(dict,bytes)
   }catch{return null}finally{image?.close();if(canvas){canvas.width=1;canvas.height=1}}
 }
+
+// Re-encode large opaque FlateDecode RGB/Grayscale bitmaps (e.g., embedded PNG screenshots/scans)
+// as JPEG when strictly smaller. Skips images with transparency (SMask/Mask) or custom predictors.
+async function reduceFlatePhoto(stream,setting){
+  if(typeof DecompressionStream==='undefined')return null
+  const d=stream.dict,raw=stream.getContents()
+  const colors=get(d,'ColorSpace'),components=colors===key('DeviceRGB')?3:colors===key('DeviceGray')?1:0
+  const w=asNumber(d,'Width'),h=asNumber(d,'Height')
+  if(!components||!Number.isInteger(w)||!Number.isInteger(h)||w<=0||h<=0||w*h>12000000)return null
+  let srcCanvas,outCanvas
+  try{
+    const inflated=new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer())
+    if(inflated.length!==w*h*components)return null
+    const rgba=new Uint8ClampedArray(w*h*4)
+    if(components===3){
+      for(let i=0,j=0;i<inflated.length;i+=3,j+=4){rgba[j]=inflated[i];rgba[j+1]=inflated[i+1];rgba[j+2]=inflated[i+2];rgba[j+3]=255}
+    }else{
+      for(let i=0,j=0;i<inflated.length;i++,j+=4){const v=inflated[i];rgba[j]=v;rgba[j+1]=v;rgba[j+2]=v;rgba[j+3]=255}
+    }
+    srcCanvas=new OffscreenCanvas(w,h)
+    srcCanvas.getContext('2d',{alpha:false}).putImageData(new ImageData(rgba,w,h),0,0)
+    const scale=Math.min(1,setting.edge/Math.max(w,h)),nw=Math.max(1,Math.round(w*scale)),nh=Math.max(1,Math.round(h*scale))
+    outCanvas=new OffscreenCanvas(nw,nh)
+    const ctx=outCanvas.getContext('2d',{alpha:false})
+    ctx.imageSmoothingQuality='high';ctx.drawImage(srcCanvas,0,0,nw,nh)
+    const out=await outCanvas.convertToBlob({type:'image/jpeg',quality:setting.quality})
+    if(out.type!=='image/jpeg'||out.size>=raw.length*.92)return null
+    const bytes=new Uint8Array(await out.arrayBuffer())
+    const dict=d.clone()
+    dict.set(key('Width'),PDFNumber.of(nw));dict.set(key('Height'),PDFNumber.of(nh))
+    dict.set(key('ColorSpace'),key('DeviceRGB'));dict.set(key('Filter'),key('DCTDecode'))
+    return PDFRawStream.of(dict,bytes)
+  }catch{return null}finally{
+    if(srcCanvas){srcCanvas.width=1;srcCanvas.height=1}
+    if(outCanvas){outCanvas.width=1;outCanvas.height=1}
+  }
+}
+
+async function reducePhoto(stream,setting){
+  if(!setting||typeof OffscreenCanvas==='undefined'||typeof createImageBitmap==='undefined')return null
+  const d=stream.dict,raw=stream.getContents()
+  if(raw.length<16384||!named(d,'Subtype','Image')||asNumber(d,'BitsPerComponent')!==8)return null
+  if(!d.keys().every(k=>allowKeys.has(k.decodeText())))return null
+  const filter=get(d,'Filter')
+  if(filter===key('DCTDecode'))return reduceJpegPhoto(stream,setting)
+  if(filter===key('FlateDecode'))return reduceFlatePhoto(stream,setting)
+  return null
+}
+
 async function repack(s){
   const d=s.dict,b=s.getContents()
   if(typeof CompressionStream==='undefined'||!b.length||b.length>8e6||has(d,'Filter')||has(d,'DecodeParms')||has(d,'F'))return null
@@ -94,7 +138,8 @@ async function repack(s){
   if(bytes.length+32>=b.length)return null
   const dict=d.clone();dict.set(key('Filter'),key('FlateDecode'));return PDFRawStream.of(dict,bytes)
 }
-self.onmessage=async({data:{file,level}})=>{
+
+self.onmessage=async({data:{file,level,engine}})=>{
   try{
     if(!(level in levels)||file.size>60e6||file.size<5)throw err('Choose a non-empty PDF under 60 MB.')
     const bytes=new Uint8Array(await file.arrayBuffer());if(!new TextDecoder().decode(bytes.subarray(0,1024)).includes('%PDF-'))throw err('This does not look like a PDF. Choose a PDF document.')
@@ -109,14 +154,36 @@ self.onmessage=async({data:{file,level}})=>{
       if(streams instanceof PDFArray){for(const x of streams.asArray())pageStreams.add(doc.context.lookup(x))}
       else if(streams)pageStreams.add(streams)
     }
-    let photos=0,done=0
+    const photoCandidates=[]
     for(const [ref,s] of objects){
       if(!(s instanceof PDFRawStream))continue
-      if(++done%20===1)self.postMessage({progress:'Reducing file size…'})
       if(pageStreams.has(s)){const packed=await repack(s);if(packed)doc.context.assign(ref,packed);continue}
-      const img=await reducePhoto(s,levels[level]);if(img){doc.context.assign(ref,img);photos++}
+      if(levels[level]&&named(s.dict,'Subtype','Image'))photoCandidates.push([ref,s])
     }
-    const result=await doc.save({useObjectStreams:true,addDefaultPage:false,updateFieldAppearances:false})
+    // Process embedded images concurrently in small batches of 4 for faster throughput.
+    let photos=0
+    const CONCURRENCY=4
+    for(let i=0;i<photoCandidates.length;i+=CONCURRENCY){
+      const batch=photoCandidates.slice(i,i+CONCURRENCY)
+      self.postMessage({progress:`Optimizing images (${Math.min(i+batch.length,photoCandidates.length)} of ${photoCandidates.length})…`})
+      const results=await Promise.all(batch.map(([ref,s])=>reducePhoto(s,levels[level]).then(img=>[ref,img])))
+      for(const [ref,img] of results){if(img){doc.context.assign(ref,img);photos++}}
+    }
+    self.postMessage({progress:'Packing PDF structure…'})
+    let result=await doc.save({useObjectStreams:true,addDefaultPage:false,updateFieldAppearances:false})
+
+    // Optional lossless QPDF structural pass: removes unreferenced objects & applies level-9 Flate compression.
+    if(engine&&new URL(engine).origin===self.location.origin){
+      try{
+        self.postMessage({progress:'Removing unused objects & optimizing streams…'})
+        const {optimize}=await import(/* @vite-ignore */engine)
+        const opt=await optimize(result,{objectStreams:'generate',recompressFlate:true,removeUnreferenced:true})
+        if(opt.bytes?.length&&opt.bytes.length<result.length)result=opt.bytes
+      }catch{
+        // Keep the pdf-lib output if QPDF optimization isn't applicable
+      }
+    }
+
     if(result.length>=bytes.length){self.postMessage({size:bytes.length,photos:0});return}
     self.postMessage({bytes:result,size:result.length,photos},[result.buffer])
   }catch(e){const safe=[signed,tooBig,'This ','Choose ','Locked ','Signed '];const msg=e?.message||'';self.postMessage({error:safe.some(s=>msg.startsWith(s))?msg:'Could not reduce this PDF. Your original is unchanged.'})}

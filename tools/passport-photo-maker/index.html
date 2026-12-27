@@ -55,6 +55,7 @@
           <p class="stage-hint">Drag photo to position your head inside the guide oval.</p>
           <div class="stage-bar">
             <label class="inline-check"><input type="checkbox" id="show-guide" checked> Alignment guide</label>
+            <button type="button" id="auto-frame" hidden>Auto-frame head</button>
             <button type="button" id="reset-crop">Center &amp; reset</button>
           </div>
         </section>
@@ -69,6 +70,8 @@
                 <option value="ca">Canada Passport (50 × 70 mm)</option>
                 <option value="cn">China Passport / Visa (33 × 48 mm)</option>
                 <option value="jp">Japan Passport / ID (35 × 45 mm)</option>
+                <option value="sg">Singapore ICA Passport / IC (35 × 45 mm)</option>
+                <option value="br">Brazil Passport / Visa (50 × 70 mm)</option>
                 <option value="custom">Custom size (mm)</option>
               </select>
             </label>
@@ -118,8 +121,8 @@
           <div id="photo-handoff"></div>
         </section>
 
-        <section class="box export-card" aria-label="Printable PDF cut sheet">
-          <h2>Printable cut-sheet PDF</h2>
+        <section class="box export-card" aria-label="Printable cut-sheet export">
+          <h2>Printable cut-sheet (100% scale)</h2>
           <label class="field">Paper size
             <select id="sheet-size">
               <option value="4x6">4 × 6 in (10 × 15 cm)</option>
@@ -131,6 +134,7 @@
           <p class="export-meta" id="sheet-meta"></p>
           <div class="btn-row">
             <button type="button" id="dl-pdf" class="primary">Download Print Sheet PDF</button>
+            <button type="button" id="dl-sheet-jpg">Download Kiosk JPG</button>
           </div>
           <div id="pdf-handoff"></div>
         </section>
