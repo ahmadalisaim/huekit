@@ -27,7 +27,7 @@ function svgIcon(d,cls='hk-tool-ico'){
 // A manual action on a finished artifact. The source retains its output until
 // the receiving tool accepts it. Never start conversion, transfer or download
 // on mount/refresh. For a lazy export, specify the MIME and an enabled getter.
-export function mountResultActions(container,{source,file,status=()=>{},busy=()=>{},mime,enabled=()=>true,layout='compact',maxPills=4}){
+export function mountResultActions(container,{source,file,status=()=>{},busy=()=>{},mime,enabled=()=>true,layout='compact',maxPills=4,title='Open in another tool'}){
   const isShelf=layout==='shelf'
   const wrapper=document.createElement(isShelf?'div':'span')
   wrapper.className=isShelf?'hk-result-actions hk-result-shelf':'hk-result-actions'
@@ -37,10 +37,10 @@ export function mountResultActions(container,{source,file,status=()=>{},busy=()=
   let pillRow=null
   if(isShelf){
     const head=document.createElement('div');head.className='hk-shelf-head'
-    const title=document.createElement('span');title.className='hk-shelf-title';title.textContent='Open in another tool'
+    const heading=document.createElement('span');heading.className='hk-shelf-title';heading.textContent=title
     const hint=document.createElement('span');hint.className='hk-shelf-hint'
     hint.append(svgIcon(LOCK_PATH,'hk-lock-ico'),MEMORY_HINT)
-    head.append(title,hint)
+    head.append(heading,hint)
     pillRow=document.createElement('div');pillRow.className='hk-shelf-pills'
     trigger.classList.add('hk-shelf-more')
     wrapper.append(head,pillRow)

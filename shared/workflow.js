@@ -16,7 +16,7 @@ export const workflowTargets=Object.freeze({
 })
 export const scanTargets=Object.freeze(Object.fromEntries(['pdf-editor','merge-pdf-images','reduce-pdf-size','protect-pdf'].map(id=>[id,workflowTargets[id]])))
 const sources=Object.freeze({...Object.fromEntries(Object.entries(workflowTargets).map(([id,t])=>[id,t.label])),'batch-workspace':'Batch Workspace','qr-code-generator':'QR Code Generator'})
-const outputs=Object.freeze({'document-scanner':[PDF],'hue-pdf':[PDF],'pdf-editor':[PDF],'merge-pdf-images':[PDF],'reduce-pdf-size':[PDF],'split-pdf':[PDF],'pdf-converter':['image/jpeg','image/png'],'image-toolkit':images,'background-remover':['image/png'],'qr-code-generator':['image/png'],'batch-workspace':[PDF,...images]})
+const outputs=Object.freeze({'document-scanner':[PDF],'hue-pdf':[PDF],'pdf-editor':[PDF],'merge-pdf-images':[PDF],'reduce-pdf-size':[PDF],'split-pdf':[PDF],'pdf-converter':['image/jpeg','image/png'],'image-toolkit':images,'background-remover':['image/png'],'qr-code-generator':['image/png',PDF],'batch-workspace':[PDF,...images]})
 const has=(obj,key)=>Object.prototype.hasOwnProperty.call(obj,key)
 export function resultTargets(source,file){
   if(!has(outputs,source)||!file||!outputs[source].includes(file.type)||!Number.isSafeInteger(file.size)||file.size<1)return []

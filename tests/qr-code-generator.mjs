@@ -13,7 +13,7 @@ if(!external){
   let p=new URL(req.url,'http://127.0.0.1').pathname
   if(p==='/tools/qr-code-generator/')p+='index.html'
   if(p==='/hub-mark.svg')p='/public/hub-mark.svg'
-  if(!/^\/(?:tools\/qr-code-generator\/(?:index\.html|app\.js|engine\.js|qr\.css|vendor\/(?:qrcode\.mjs|NOTICE\.txt))|shared\/(?:tool-header|workflow|workflow-results)\.(?:js|css)|public\/hub-mark\.svg|hub-theme\.js|tool-theme\.css)$/.test(p)){res.writeHead(404).end();return}
+  if(!/^\/(?:tools\/qr-code-generator\/(?:index\.html|app\.js|engine\.js|pdf\.js|qr\.css|vendor\/(?:qrcode\.mjs|NOTICE\.txt))|shared\/(?:tool-header|workflow|workflow-results|dropzone|workflow-stage)\.(?:js|css)|public\/hub-mark\.svg|hub-theme\.js|tool-theme\.css)$/.test(p)){res.writeHead(404).end();return}
   try{const bytes=await readFile(new URL('..'+p,import.meta.url));res.setHeader('content-type',p.endsWith('.txt')?'text/plain':p.endsWith('.html')?'text/html':p.endsWith('.css')?'text/css':p.endsWith('.svg')?'image/svg+xml':'text/javascript');res.end(bytes)}catch{res.writeHead(404).end()}
  })
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve))
