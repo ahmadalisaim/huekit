@@ -7,16 +7,18 @@ export const workflowTargets=Object.freeze({
   'merge-pdf-images':input('Merge PDF & Images',100e6,[PDF,...images]),
   'reduce-pdf-size':input('Reduce PDF Size',60e6,[PDF]),
   'protect-pdf':input('Protect PDF',30e6,[PDF]),
+  'unlock-pdf':input('Unlock PDF',30e6,[PDF]),
   'split-pdf':input('Split PDF',100*1024*1024,[PDF]),
   'pdf-converter':input('PDF Converter',50*1024*1024,[PDF]),
   'hue-pdf':input('HuePDF',100*1024*1024,[PDF]),
   'document-scanner':input('Document Scanner',30*1024*1024,images),
   'image-toolkit':input('Image Toolkit',100*1024*1024,images),
-  'background-remover':input('Remove Background',25*1024*1024,images)
+  'background-remover':input('Remove Background',25*1024*1024,images),
+  'passport-photo-maker':input('Passport & ID Photo',25*1024*1024,images)
 })
 export const scanTargets=Object.freeze(Object.fromEntries(['pdf-editor','merge-pdf-images','reduce-pdf-size','protect-pdf'].map(id=>[id,workflowTargets[id]])))
-const sources=Object.freeze({...Object.fromEntries(Object.entries(workflowTargets).map(([id,t])=>[id,t.label])),'batch-workspace':'Batch Workspace','qr-code-generator':'QR Code Generator'})
-const outputs=Object.freeze({'document-scanner':[PDF],'hue-pdf':[PDF],'pdf-editor':[PDF],'merge-pdf-images':[PDF],'reduce-pdf-size':[PDF],'split-pdf':[PDF],'pdf-converter':['image/jpeg','image/png'],'image-toolkit':images,'background-remover':['image/png'],'qr-code-generator':['image/png',PDF],'batch-workspace':[PDF,...images]})
+const sources=Object.freeze({...Object.fromEntries(Object.entries(workflowTargets).map(([id,t])=>[id,t.label])),'batch-workspace':'Batch Workspace','qr-code-generator':'QR Code Generator','invoice-generator':'Invoice & Receipt Generator'})
+const outputs=Object.freeze({'document-scanner':[PDF],'hue-pdf':[PDF],'pdf-editor':[PDF],'merge-pdf-images':[PDF],'reduce-pdf-size':[PDF],'split-pdf':[PDF],'unlock-pdf':[PDF],'invoice-generator':[PDF],'pdf-converter':['image/jpeg','image/png'],'image-toolkit':images,'background-remover':['image/png'],'passport-photo-maker':['image/png','image/jpeg',PDF],'qr-code-generator':['image/png',PDF],'batch-workspace':[PDF,...images]})
 const has=(obj,key)=>Object.prototype.hasOwnProperty.call(obj,key)
 export function resultTargets(source,file){
   if(!has(outputs,source)||!file||!outputs[source].includes(file.type)||!Number.isSafeInteger(file.size)||file.size<1)return []

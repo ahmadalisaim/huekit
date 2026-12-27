@@ -7,12 +7,14 @@ const TOOL_META={
   'merge-pdf-images':{icon:'M5 3v4c0 3 1 4 4 6l3 2m7-12v4c0 3-1 4-4 6l-3 2m0 0v6m-4-4 4 4 4-4',hint:'Combine into one PDF'},
   'reduce-pdf-size':{icon:'M3 3l6 6m-5 0h5V4m12 17-6-6m0 5v-5h5',hint:'Shrink file size'},
   'protect-pdf':{icon:'M6 10h12v10H6zm2 0V7a4 4 0 0 1 8 0v3m-4 4v3',hint:'Add opening password'},
+  'unlock-pdf':{icon:'M6 10h12v10H6zm2 0V7a4 4 0 0 1 7.6-1.7M12 14v3',hint:'Remove opening password'},
   'split-pdf':{icon:'M12 21v-6c0-4-4-5-7-8L3 5m0 5V5h5m4 10c0-4 4-5 7-8l2-2m-5 0h5v5',hint:'Extract or divide pages'},
   'pdf-converter':{icon:'M3 7h15m-4-4 4 4-4 4m7 6H6m4-4-4 4 4 4',hint:'Word, Excel, PNG…'},
   'hue-pdf':{icon:'M4 20h6l9-10-6-5L4 15v5zm7-13 6 5M3 22h18',hint:'Recolor PDF pages'},
   'document-scanner':{icon:'M3 8V4h5m8 0h5v4M3 16v4h5m8 0h5v-4M7 9h10M7 12h10M7 15h7',hint:'Straighten & scan'},
   'image-toolkit':{icon:'M3 4h18v16H3zM4 17l5-5 4 4 3-3 5 5M14 9a1.5 1.5 0 1 0 3 0 1.5 1.5 0 1 0-3 0',hint:'Resize, crop & convert'},
   'background-remover':{icon:'M4 17 15 5l5 5-9 10H7zm6-6 5 5m-3 4h9',hint:'Cut out subject'},
+  'passport-photo-maker':{icon:'M4 4h16v16H4zM12 11a2.6 2.6 0 1 0 0-5.2 2.6 2.6 0 0 0 0 5.2zm-4.5 6.5c.8-2.2 2.4-3.3 4.5-3.3s3.7 1.1 4.5 3.3',hint:'ID crop & print sheet'},
 }
 const LOCK_PATH='M5 11h14v10H5zM8 11V7a4 4 0 1 1 8 0v4'
 const SHARE_PATH='M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6'

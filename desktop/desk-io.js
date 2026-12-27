@@ -2,12 +2,12 @@
 // shell execution or blanket filesystem permission is needed by any tool.
 export const pickers={
  'hue-pdf':'#file','pdf-editor':'#file','pdf-converter':'#file','reduce-pdf-size':'#file',
- 'document-scanner':'#files','merge-pdf-images':'#files','split-pdf':'#file','protect-pdf':'#file',
- 'image-toolkit':'#files','background-remover':'#file','batch-workspace':'#files'
+ 'document-scanner':'#files','merge-pdf-images':'#files','split-pdf':'#file','protect-pdf':'#file','unlock-pdf':'#file',
+ 'image-toolkit':'#files','background-remover':'#file','passport-photo-maker':'#file','batch-workspace':'#files'
 }
 const pdf=['pdf'],img=['jpg','jpeg','png','webp']
-const allowed={'hue-pdf':pdf,'pdf-editor':pdf,'pdf-converter':pdf,'reduce-pdf-size':pdf,'split-pdf':pdf,'protect-pdf':pdf,
- 'merge-pdf-images':[...pdf,...img],'document-scanner':img,'image-toolkit':img,'background-remover':img,'batch-workspace':[...pdf,...img]}
+const allowed={'hue-pdf':pdf,'pdf-editor':pdf,'pdf-converter':pdf,'reduce-pdf-size':pdf,'split-pdf':pdf,'protect-pdf':pdf,'unlock-pdf':pdf,
+ 'merge-pdf-images':[...pdf,...img],'document-scanner':img,'image-toolkit':img,'background-remover':img,'passport-photo-maker':img,'batch-workspace':[...pdf,...img]}
 const multiple=new Set(['document-scanner','pdf-converter','merge-pdf-images','image-toolkit','batch-workspace'])
 const ext=f=>String(f?.name||'').split('.').pop().toLowerCase()
 export const fits=(id,files)=>files.length>0&&(files.length===1||multiple.has(id))&&files.every(f=>allowed[id]?.includes(ext(f)))
@@ -39,8 +39,11 @@ function busyState(d,id){
  'reduce-pdf-size':()=>on('#cancel:not([hidden])'),
  'split-pdf':()=>on('#choose:disabled'),
  'background-remover':()=>on('#cancel:not([hidden])')||on('#save:not([hidden]):disabled')||status==='Opening image.',
+ 'passport-photo-maker':()=>on('#cancel-bg:not([hidden])'),
  'qr-code-generator':()=>status==='Preparing preview.',
+ 'invoice-generator':()=>on('#download-pdf[aria-busy=true]'),
  'protect-pdf':()=>on('#file:disabled'),
+ 'unlock-pdf':()=>on('#file:disabled'),
  'hue-pdf':()=>on('.layout[inert]')||/^Preparing /i.test(text('#download')),
  'batch-workspace':()=>on('#run[aria-busy=true],#queue[aria-busy=true],:root[data-busy=true]')
  }

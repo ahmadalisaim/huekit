@@ -33,6 +33,9 @@ const icons = {
   'background-remover':'M4 17 15 5l5 5-9 10H7zm6-6 5 5m-3 4h9',
   'qr-code-generator':'M3 3h7v7H3zm11 0h7v7h-7zM3 14h7v7H3zm11 0h3v3h4v4h-3m-4-4v4',
   'batch-workspace':'M3 5h14v11H3zm4 14h13V9m-9 13h12V13',
+  'unlock-pdf':'M6 10h12v10H6zm2 0V7a4 4 0 0 1 7.6-1.7M12 14v3',
+  'passport-photo-maker':'M4 4h16v16H4zM12 11a2.6 2.6 0 1 0 0-5.2 2.6 2.6 0 0 0 0 5.2zm-4.5 6.5c.8-2.2 2.4-3.3 4.5-3.3s3.7 1.1 4.5 3.3',
+  'invoice-generator':'M6 3h12v18l-2.5-1.6L13 21l-2.5-1.6L8 21l-2-1.4zM9 8h6M9 12h6M9 16h4',
   star:'m12 3 2.8 5.7 6.3.9-4.55 4.45 1.08 6.27L12 17.36l-5.63 2.96 1.08-6.27L2.9 9.6l6.3-.9z'
 }
 function icon(name, cls = '') {
