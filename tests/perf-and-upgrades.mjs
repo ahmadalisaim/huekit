@@ -17,10 +17,12 @@ import { encrypt, run as qpdfRun } from '../public/protect-pdf/index.js'
 const require = createRequire(import.meta.url)
 const home = new URL(process.argv[2] || process.env.HUEKIT_TEST_URL || 'http://127.0.0.1:5173/')
 
+const subset = process.env.HUEKIT_REVIEW_SECTIONS?.split(',')
+const selected = n => !subset || subset.includes(String(n))
 const browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL || 'msedge' })
 try {
   // 1. Protect PDF: strength meter + custom permission flags
-  {
+  if (selected(1)) {
     const p = await browser.newPage({ viewport: { width: 1280, height: 900 }, acceptDownloads: true })
     const errs = []
     p.on('pageerror', e => errs.push(e.message))
@@ -36,6 +38,9 @@ try {
     await p.locator('.perm-box summary').click()
     await p.locator('#perm-print').selectOption('none')
     await p.locator('#perm-extract').uncheck()
+    assert.equal(await p.locator('#run').isDisabled(), true)
+    await p.locator('#owner').fill('Owner-Secret!2026')
+    await p.locator('#owner-confirm').fill('Owner-Secret!2026')
     await p.locator('#run').click()
     await p.locator('#result').waitFor({ state: 'visible', timeout: 30000 })
     const dl = p.waitForEvent('download')
@@ -44,20 +49,25 @@ try {
     const info = await qpdfRun(['--show-encryption', '--password=StrongPass!2026#', 'input.pdf'], { 'input.pdf': outBytes })
     assert.equal(info.exitCode, 0)
     assert.match(info.stdout, /print low resolution:\s*not allowed/i)
-    assert.match(info.stdout, /extract for accessibility|extract/i)
+    assert.match(info.stdout, /extract for any purpose:\s*not allowed/i)
+    const ownerInfo=await qpdfRun(['--json=2','--json-key=encrypt','--password=Owner-Secret!2026','input.pdf'],{'input.pdf':outBytes})
+    assert.equal(JSON.parse(ownerInfo.stdout).encrypt.ownerpasswordmatched,true)
     assert.deepEqual(errs, [])
     await p.close()
   }
 
   // 2. Invoice Generator: SEPA/EPC QR decode + Save/Load business profile + Draft JSON
-  {
+  if (selected(2)) {
     const p = await browser.newPage({ viewport: { width: 1280, height: 1000 }, acceptDownloads: true })
     const errs = []
     p.on('pageerror', e => errs.push(e.message))
     await p.goto(new URL('tools/invoice-generator/', home).href, { waitUntil: 'networkidle' })
     await p.addScriptTag({ path: require.resolve('jsqr') })
     await p.locator('#load-sample').click()
+    await p.locator('[name="currency"]').selectOption('EUR')
     await p.locator('[name="qrMode"]').selectOption('sepa')
+    await p.locator('[name="sepaIban"]').fill('NL91ABNA0417164300')
+    await p.locator('[name="sepaBic"]').fill('ABNANL2A')
     await p.locator('#pv-qr-label', { hasText: 'SEPA / EPC Transfer' }).waitFor()
     // Decode SEPA QR directly from preview canvas
     const sepaDecoded = await p.evaluate(() => {
@@ -92,7 +102,7 @@ try {
   }
 
   // 3. Background Remover: Refine Mask brush (Erase + Reset) + Copy PNG button
-  {
+  if (selected(3)) {
     const p = await browser.newPage({ viewport: { width: 1280, height: 1000 } })
     const errs = []
     p.on('pageerror', e => errs.push(e.message))
@@ -123,7 +133,7 @@ try {
   }
 
   // 4. Passport Photo Maker: Auto-frame head + 300 DPI Kiosk JPG print sheet
-  {
+  if (selected(4)) {
     const p = await browser.newPage({ viewport: { width: 1280, height: 1000 }, acceptDownloads: true })
     const errs = []
     p.on('pageerror', e => errs.push(e.message))
@@ -155,7 +165,7 @@ try {
   }
 
   // 5. Batch Workspace: Unlock 3 password-protected PDFs in one queue
-  {
+  if (selected(5)) {
     const doc = await PDFDocument.create()
     const font = await doc.embedFont(StandardFonts.Helvetica)
     doc.addPage([300, 200]).drawText('Batch secret', { x: 20, y: 100, size: 14, font })
@@ -164,21 +174,27 @@ try {
     const errs = []
     p.on('pageerror', e => errs.push(e.message))
     await p.goto(new URL('tools/batch-workspace/', home).href, { waitUntil: 'networkidle' })
+    const restricted=(await encrypt(new Uint8Array(await doc.save()),{userPassword:'BatchUnlock!2026',ownerPassword:'Separate-Owner!',permissions:{print:'none'}})).bytes
     await p.locator('#files').setInputFiles([
       { name: 's1.pdf', mimeType: 'application/pdf', buffer: Buffer.from(locked) },
       { name: 's2.pdf', mimeType: 'application/pdf', buffer: Buffer.from(locked) },
-      { name: 's3.pdf', mimeType: 'application/pdf', buffer: Buffer.from(locked) },
+      { name: 's3.pdf', mimeType: 'application/pdf', buffer: Buffer.from(restricted) },
     ])
     await p.locator('#pdfAction').selectOption('unlock')
+    assert.equal(await p.locator('#run').isDisabled(),true)
     await p.locator('#pass').fill('BatchUnlock!2026')
     await p.locator('#run').click()
-    await p.locator('#status', { hasText: 'Finished. 3 ready' }).waitFor({ timeout: 60000 })
+    await p.locator('#status', { hasText: 'Finished. 2 ready, 1 failed' }).waitFor({ timeout: 60000 })
+    assert.match(await p.locator('#queue li[data-state="Failed"]').innerText(),/owner password is required/i)
+    await p.locator('#pass').fill('Separate-Owner!')
+    await p.locator('#run').click()
+    await p.locator('#status',{hasText:'Finished. 3 ready'}).waitFor()
     assert.deepEqual(errs, [])
     await p.close()
   }
 
   // 6. Desktop dashboard capability chips + badge search
-  {
+  if (selected(6)) {
     const { preview } = await import('vite')
     const srv = await preview({ configFile: false, build: { outDir: path.resolve('desktop-dist') }, preview: { host: '127.0.0.1', port: 0, open: false }, logLevel: 'error' })
     try {
@@ -199,7 +215,7 @@ try {
     }
   }
 
-  console.log('All v2 upgrades verified: Protect PDF permissions/strength, Invoice SEPA QR/profile/draft, BG Remover refine brush/Copy PNG, Passport auto-frame/Kiosk JPG, Batch Unlock, and Desktop badges passed')
+  console.log('Passed upgrade sections: ' + (subset?.join(',') || '1–6'))
 } finally {
   await browser.close()
 }

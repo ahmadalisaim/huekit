@@ -13,18 +13,18 @@ const pdfHelp={
  convert:'100 pages per PDF, 200 pages per run. Uses selectable text; for OCR or custom layouts, use PDF Converter.',
  extract:'One PDF per input. The range must exist in each file. Bookmarks, links and form behavior may not carry over.',
  protect:'One password for all PDFs in this run. At least 8 characters. Locked or signed files are skipped. Up to 30 MB each.',
- unlock:'Remove a known password shared by all PDFs in this run (or leave blank for owner-restriction-only PDFs). Up to 30 MB each.'
+ unlock:'Remove a known password shared by all PDFs in this run (use the owner password for any restricted PDF). Up to 30 MB each.'
 }
 function invalidateArchive(){if(archiveURL)URL.revokeObjectURL(archiveURL);archiveURL=null}
 function forget(r){if(r.url)URL.revokeObjectURL(r.url);r.url=null;r.blob=null;r.output='';r.state='Queued';r.note=''}
 function clearSecret(){$('pass').value='';$('confirm').value=''}
-function passwordOK(){const action=$('pdfAction').value,p=$('pass').value;if(/[\x00-\x1f\x7f]/.test(p)||new TextEncoder().encode(p).length>127)return false;if(action==='unlock')return true;return p.trim().length>=8&&p===$('confirm').value}
+function passwordOK(){const action=$('pdfAction').value,p=$('pass').value;if(/[\x00-\x1f\x7f]/.test(p)||new TextEncoder().encode(p).length>127)return false;if(action==='unlock')return p.length>0;return p.trim().length>=8&&p===$('confirm').value}
 function config(){return {pdfAction:$('pdfAction').value,level:$('level').value,pdfFormat:$('pdfFormat').value,range:$('range').value.trim(),password:$('pass').value,imageFormat:$('imageFormat').value,scale:+$('size').value,quality:+$('quality').value}}
 function draw(){
  const busy=!!active||packing,action=$('pdfAction').value,hasPdf=rows.some(r=>r.type==='pdf'),needPass=queued().some(r=>r.type==='pdf')&&(action==='protect'||action==='unlock'),out=ready()
  $('work').hidden=!rows.length;$('pdfSettings').hidden=!hasPdf;$('imageSettings').hidden=!rows.some(r=>r.type==='image')
  $('levelLabel').hidden=action!=='reduce';$('convertLabel').hidden=action!=='convert';$('rangeLabel').hidden=action!=='extract';$('passwords').hidden=action!=='protect'&&action!=='unlock'
- $('confirmWrap').hidden=action!=='protect';$('passLabel').textContent=action==='unlock'?'Current password (blank for restrictions only)':'Opening password'
+ $('confirmWrap').hidden=action!=='protect';$('passLabel').textContent=action==='unlock'?'PDF password (owner password for restricted PDFs)':'Opening password'
  $('pdfHelp').textContent=pdfHelp[action];$('heading').textContent='Your queue · '+rows.length
  $('choose').disabled=$('files').disabled=$('clear').disabled=$('pdfSettings').disabled=$('imageSettings').disabled=busy
  $('choose').textContent=rows.length?'Add more files':'Choose files'
@@ -54,7 +54,7 @@ function add(files){
 $('choose').onclick=()=>$('files').click();$('files').onchange=()=>{add([...$('files').files]);$('files').value=''}
 bindDropzone($('drop'),files=>add(files),{disabled:()=>Boolean(active)||packing})
 for(const [id,type] of [['pdfSettings','pdf'],['imageSettings','image']]){
- $(id).addEventListener('input',ev=>{if(active||packing)return;invalidateArchive();for(const r of rows)if(r.type===type)forget(r)
+ $(id).addEventListener('input',ev=>{if(active||packing)return;invalidateArchive();for(const r of rows)if(r.type===type&&!(ev.target.id==='pass'&&$('pdfAction').value==='unlock'&&completed(r)))forget(r)
   if(ev.target.id==='pdfAction')clearSecret();$('status').textContent='';$('progress').hidden=true;draw()})
 }
 function reset(){invalidateArchive();for(const r of rows)forget(r);rows.length=0;clearSecret();$('status').textContent=$('error').textContent='';$('progress').hidden=true;draw()}

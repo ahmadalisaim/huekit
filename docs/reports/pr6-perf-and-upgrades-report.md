@@ -6,6 +6,8 @@ Measured on the production `dist/` and `desktop-dist/` builds in headless Google
 
 ---
 
+**Scope:** The numbers and screenshots below describe the original PR head before code review. The reviewed implementation caps image workers at two, bounds PDF decoding memory, requires a verified owner credential for permission changes, and validates SEPA and print resolution. These historic timings were not rerun on the merged build.
+
 ## 1. Before vs. After Performance Comparison
 
 | Benchmark | Before | After | Improvement | What Changed |
