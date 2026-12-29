@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <script>try{document.documentElement.classList.toggle('dark',localStorage.getItem('theme')==='dark')}catch{}</script>
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#f6f7fb">
+  <meta name="description" content="Create clean invoice or receipt PDFs locally with line items, tax, discounts, logo, and optional payment QR code.">
+  <title>Invoice &amp; Receipt Generator | HueKit</title>
+  <link rel="icon" href="/hub-mark.svg">
+  <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="../../tool-theme.css">
+  <script type="module" src="../../hub-theme.js"></script>
+</head>
+<body>
+  <header>
+    <nav aria-label="Breadcrumb">
+      <a href="../../"><img src="/hub-mark.svg" width="32" height="32" alt="">HueKit</a>
+      <span aria-hidden="true">/</span>
+      <strong>Invoice &amp; Receipt Generator</strong>
+      <button type="button" class="hk-theme-toggle" id="theme" hidden aria-label="Switch to dark mode"></button>
+    </nav>
+  </header>
+
+  <main>
+    <p class="kicker">HUEKIT / UTILITIES</p>
+    <h1>Invoice &amp; Receipt Generator</h1>
+    <p class="lead">Build clean, printable PDF invoices and receipts on your device — with line items, tax, discounts, your logo, and an optional payment QR code.</p>
+
+    <div class="layout">
+      <form id="inv-form" class="box" autocomplete="off">
+        <div class="box-head">
+          <h2>Document details</h2>
+          <div class="head-tools">
+            <button type="button" id="load-sample" class="subtle">Load sample</button>
+            <button type="button" id="save-draft" class="subtle">Save draft</button>
+            <label class="picker subtle" style="min-height:36px;padding:6px 11px;font-size:.84rem">Load draft<input id="load-draft" type="file" accept="application/json,.json"></label>
+            <button type="button" id="reset-form" class="subtle">Reset</button>
+          </div>
+        </div>
+
+        <div class="seg" role="radiogroup" aria-label="Document type">
+          <label><input type="radio" name="kind" value="invoice" checked><span>Invoice</span></label>
+          <label><input type="radio" name="kind" value="receipt"><span>Receipt</span></label>
+        </div>
+
+        <div class="grid-3">
+          <label class="field"><span id="num-label">Invoice #</span><input name="number" value="INV-1001" maxlength="40"></label>
+          <label class="field">Issue date<input name="issueDate" type="date"></label>
+          <label class="field" id="due-wrap">Due date<input name="dueDate" type="date"></label>
+          <label class="field" id="method-wrap" hidden>Payment method<input name="paymentMethod" placeholder="Bank transfer, Card…" maxlength="40"></label>
+        </div>
+
+        <div class="grid-3">
+          <label class="field">Currency
+            <select name="currency">
+              <option value="USD">USD ($)</option>
+              <option value="EUR">EUR (€)</option>
+              <option value="GBP">GBP (£)</option>
+              <option value="CAD">CAD (CA$)</option>
+              <option value="AUD">AUD (A$)</option>
+              <option value="CHF">CHF</option>
+              <option value="JPY">JPY (¥)</option>
+              <option value="INR">INR (₹)</option>
+            </select>
+          </label>
+          <label class="field">Paper size
+            <select name="paper">
+              <option value="a4">A4</option>
+              <option value="letter">US Letter</option>
+            </select>
+          </label>
+          <label class="field">Accent color
+            <div class="color-row">
+              <select name="accentPreset">
+                <option value="Indigo">Indigo</option>
+                <option value="Slate">Slate</option>
+                <option value="Forest">Forest</option>
+                <option value="Burgundy">Burgundy</option>
+                <option value="Ocean">Ocean</option>
+                <option value="Custom">Custom…</option>
+              </select>
+              <input name="accentCustom" type="color" value="#5c3cc4" hidden aria-label="Custom accent color">
+            </div>
+          </label>
+        </div>
+
+        <label class="inline-check" id="paid-wrap"><input type="checkbox" name="paid"> Mark as PAID</label>
+
+        <div class="logo-row">
+          <label class="picker">Add business logo<input id="logo-file" type="file" accept="image/png,image/jpeg,.png,.jpg,.jpeg"></label>
+          <img id="logo-thumb" class="logo-thumb" alt="Business logo preview" hidden>
+          <button type="button" id="logo-clear" class="subtle" hidden>Remove logo</button>
+          <button type="button" id="save-profile" class="subtle" title="Save sender details and logo locally in this browser">Save business profile</button>
+          <button type="button" id="clear-profile" class="subtle" hidden>Clear saved profile</button>
+        </div>
+
+        <div class="grid-2">
+          <div>
+            <h3>From (Your business)</h3>
+            <label class="field">Business / Name<input name="fromName" placeholder="Studio North LLC" maxlength="100"></label>
+            <label class="field">Email / Phone<input name="fromEmail" placeholder="billing@studionorth.example" maxlength="120"></label>
+            <label class="field">Address / Tax ID<textarea name="fromAddress" rows="2" placeholder="123 Main St, Amsterdam&#10;VAT: NL123456789B01" maxlength="300"></textarea></label>
+          </div>
+          <div>
+            <h3 id="to-heading">Bill to (Client)</h3>
+            <label class="field">Client / Company<input name="toName" placeholder="Acme Co." maxlength="100"></label>
+            <label class="field">Email / Phone<input name="toEmail" placeholder="accounts@acme.example" maxlength="120"></label>
+            <label class="field">Address<textarea name="toAddress" rows="2" placeholder="456 Market Ave, Rotterdam" maxlength="300"></textarea></label>
+          </div>
+        </div>
+
+        <h3>Line items</h3>
+        <div id="items-list" class="items-list" aria-label="Invoice line items"></div>
+        <button type="button" id="add-item" class="subtle">+ Add line item</button>
+
+        <h3>Taxes &amp; adjustments</h3>
+        <div class="grid-3">
+          <label class="field">Tax / VAT (%)<input name="taxRate" type="number" min="0" max="100" step="0.01" value="0"></label>
+          <label class="field">Discount
+            <div class="color-row">
+              <input name="discount" type="number" min="0" step="0.01" value="0" aria-label="Discount amount">
+              <select name="discountType" aria-label="Discount type" style="width:76px;flex:none">
+                <option value="percent">%</option>
+                <option value="fixed">Flat</option>
+              </select>
+            </div>
+          </label>
+          <label class="field">Shipping / Fee<input name="shipping" type="number" min="0" step="0.01" value="0"></label>
+        </div>
+
+        <details class="extra" open>
+          <summary>Notes &amp; Payment QR code</summary>
+          <label class="field">Notes / Bank details<textarea name="notes" rows="2" placeholder="Payment due within 14 days. IBAN: NL00BANK0123456789" maxlength="500"></textarea></label>
+          <label class="field">QR code type
+            <select name="qrMode">
+              <option value="link">Payment link or text</option>
+              <option value="sepa">SEPA / EPC Bank Transfer (EUR)</option>
+            </select>
+          </label>
+          <div id="qr-link-wrap" class="grid-2">
+            <label class="field">Payment link or reference (QR)<input name="qrValue" placeholder="https://pay.example.com/inv-1001" maxlength="400"></label>
+            <label class="field">QR caption<input name="qrLabel" value="Scan to pay" maxlength="50"></label>
+          </div>
+          <div id="qr-sepa-wrap" hidden>
+            <div class="grid-2">
+              <label class="field">SEPA IBAN<input name="sepaIban" placeholder="Your IBAN" maxlength="34" spellcheck="false"></label>
+              <label class="field">BIC (optional)<input name="sepaBic" placeholder="Your bank BIC" maxlength="11" spellcheck="false"></label>
+            </div>
+            <small style="display:block;margin-bottom:8px">Builds a SEPA payment QR using your business name, IBAN, invoice #, and grand total in EUR. Double-check your bank details before sharing.</small>
+            <p id="sepa-validation" role="status" hidden></p>
+          </div>
+        </details>
+      </form>
+
+      <aside class="box preview-col" aria-label="Live preview and export">
+        <div class="box-head">
+          <h2>Live preview</h2>
+          <small id="page-meta">A4 · PDF</small>
+        </div>
+
+        <div class="sheet-wrap">
+          <article class="paper-sheet" id="preview-sheet" aria-label="Invoice preview">
+            <div class="sheet-bar" id="pv-bar"></div>
+            <div class="sheet-body">
+              <div class="sheet-top">
+                <div class="sheet-from">
+                  <img id="pv-logo" class="sheet-logo" alt="" hidden>
+                  <strong id="pv-from-name">Your Business</strong>
+                  <span id="pv-from-sub"></span>
+                </div>
+                <div class="sheet-title-col">
+                  <div class="sheet-doc-title" id="pv-title">INVOICE</div>
+                  <div class="sheet-paid" id="pv-paid" hidden>PAID</div>
+                  <div class="sheet-meta" id="pv-meta"></div>
+                </div>
+              </div>
+              <hr class="sheet-hr">
+              <div class="sheet-mid">
+                <div class="sheet-to">
+                  <div class="sheet-kicker" id="pv-to-kicker">BILL TO</div>
+                  <strong id="pv-to-name">Client</strong>
+                  <span id="pv-to-sub"></span>
+                </div>
+                <div class="sheet-due-card">
+                  <small id="pv-due-label">AMOUNT DUE</small>
+                  <strong id="pv-due-total">$0.00</strong>
+                </div>
+              </div>
+              <table class="sheet-table">
+                <thead>
+                  <tr id="pv-thead-row">
+                    <th>DESCRIPTION</th>
+                    <th class="num">QTY</th>
+                    <th class="num">RATE</th>
+                    <th class="num">AMOUNT</th>
+                  </tr>
+                </thead>
+                <tbody id="pv-items"></tbody>
+              </table>
+              <div class="sheet-bottom">
+                <div class="sheet-notes">
+                  <div id="pv-notes-wrap" hidden>
+                    <div class="sheet-kicker" id="pv-notes-kicker">NOTES &amp; PAYMENT DETAILS</div>
+                    <p id="pv-notes"></p>
+                  </div>
+                  <div id="pv-qr-wrap" class="sheet-qr" hidden>
+                    <canvas id="pv-qr" width="120" height="120" aria-label="Payment QR preview"></canvas>
+                    <div class="sheet-qr-text">
+                      <strong id="pv-qr-label">Scan to pay</strong>
+                      <span id="pv-qr-val"></span>
+                    </div>
+                  </div>
+                </div>
+                <div class="sheet-totals">
+                  <div id="pv-tot-rows"></div>
+                  <div class="sheet-tot-grand" id="pv-tot-grand">
+                    <span id="pv-grand-label">TOTAL DUE</span>
+                    <span id="pv-grand-val">$0.00</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </article>
+        </div>
+
+        <div class="export-actions">
+          <button type="button" id="download-pdf" class="primary">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M12 12v6m-3-3 3 3 3-3"/></svg>
+            <span>Download PDF</span>
+          </button>
+        </div>
+
+        <p id="status" role="status" aria-live="polite"></p>
+        <div id="handoff"></div>
+      </aside>
+    </div>
+
+    <p class="footnote">Generated entirely on this device. Your business, client, and financial details are never uploaded or stored by HueKit.</p>
+  </main>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

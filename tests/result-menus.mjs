@@ -14,11 +14,11 @@ try{
  ctx.on('request',r=>{if(/^https?:/.test(r.url())&&(new URL(r.url()).origin!==new URL(home).origin||r.method()!=='GET'))external.push(r.url())})
  p.on('pageerror',e=>errors.push(e.message));p.on('download',()=>downloads++)
  const goto=async slug=>{await p.goto(new URL('tools/'+slug+'/',home).href);await p.waitForFunction(()=>!!document.querySelector('#theme')&&!document.querySelector('#theme').hidden)}
- const menu=()=>p.locator('.hk-open-result:visible')
+ const menu=()=>p.locator(p.url().includes('/qr-code-generator/')?'.preview .hk-open-result:visible':'.hk-open-result:visible')
  const open=async target=>{const before=downloads;await menu().first().click();await p.locator('.hk-result-chooser').getByRole('button',{name:target,exact:true}).click();await p.locator('.wf-stage iframe').waitFor({state:'visible',timeout:45000});assert.equal(downloads,before);return p.frameLocator('.wf-stage iframe')}
  const back=async()=>{await p.locator('.wf-stage .wf-bar button').click();await p.locator('.wf-stage').getByRole('button',{name:'Continue anyway'}).click();await p.locator('.wf-stage').waitFor({state:'detached'})}
  const checkLayout=async()=>{assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2))}
- await goto('qr-code-generator');await p.locator('.hk-result-actions').waitFor({state:'attached'});assert.equal(await menu().count(),0)
+ await goto('qr-code-generator');await p.locator('.preview .hk-result-actions').waitFor({state:'attached'});assert.equal(await menu().count(),0)
  await p.locator('[name=kind]').selectOption('text');await p.locator('[name=text]').fill('HueKit test QR')
  await menu().first().waitFor().catch(async e=>{throw Error('QR '+JSON.stringify(await p.evaluate(()=>({status:document.querySelector('#status').textContent,png:document.querySelector('#png').hasAttribute('href'),controls:document.querySelector('.hk-result-actions')?.outerHTML})))+' '+errors.join('; ')+' '+e.message)});console.log('QR output ready');let frame=await open('Image Toolkit');await frame.locator('#items li').first().waitFor();assert.match(await frame.locator('#items li').first().innerText(),/huekit-qr\.png/);await back();await p.locator('[name=text]').fill('');assert.equal(await menu().count(),0)
  const png=Buffer.from(await p.evaluate(()=>{const c=document.createElement('canvas');c.width=430;c.height=340;const g=c.getContext('2d');g.fillStyle='#bad6d3';g.fillRect(0,0,430,340);g.fillStyle='#cb482a';g.beginPath();g.ellipse(215,164,92,107,.1,0,2*Math.PI);g.fill();g.fillStyle='#fea42b';g.fillRect(190,54,49,26);return c.toDataURL('image/png').split(',')[1]}),'base64'),img={name:'shape.png',mimeType:'image/png',buffer:png}

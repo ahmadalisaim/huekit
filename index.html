@@ -13,7 +13,7 @@
   <a class="skip" href="#tools">Skip to tools</a>
   <header class="mast"><div class="wrap mast-inner">
     <a class="brand" href="./" aria-label="HueKit home"><img src="/hub-mark.svg" width="38" height="38" alt=""> <span>HueKit</span></a>
-    <div class="header-actions"><a class="mast-tools" href="#tools">Browse tools <span aria-hidden="true">↓</span></a><button type="button" class="hub-theme" id="theme" hidden aria-label="Switch to dark mode"><svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.461.402.803a6.5 6.5 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"/></svg><svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/></svg></button></div>
+    <div class="header-actions"><a class="mast-tools" href="#tools">Browse tools <span aria-hidden="true">↓</span></a><button type="button" class="cmd-trigger" id="cmd-open" hidden aria-label="Quick jump to a tool"><span>Quick jump</span><kbd id="cmd-kbd">Ctrl K</kbd></button><button type="button" class="hub-theme" id="theme" hidden aria-label="Switch to dark mode"></button></div>
   </div></header>
   <main class="wrap">
     <section class="hero" aria-labelledby="headline">
@@ -34,7 +34,7 @@
 <article class="slide stage scene-3" data-slide="4" role="group" aria-roledescription="slide" aria-label="Reduce PDF Size" inert aria-hidden="true"><span class="stage-label">Reduce PDF Size</span><div class="size-card"><small>EXAMPLE &nbsp; / &nbsp; DOCUMENT SIZE</small><div>Original file <b>5 MB</b></div><i></i><div>Smaller copy <b>1.8 MB</b></div><i></i></div></article></div><div class="tour-nav" hidden><div class="dots" role="group" aria-label="Choose a featured tool"><button aria-label="Show HueKit illustration" title="HueKit" aria-current="true" type="button"><i></i></button><button aria-label="Show HuePDF" title="HuePDF" aria-current="false" type="button"><i></i></button><button aria-label="Show PDF Editor" title="PDF Editor" aria-current="false" type="button"><i></i></button><button aria-label="Show Document Scanner" title="Document Scanner" aria-current="false" type="button"><i></i></button><button aria-label="Show Reduce PDF Size" title="Reduce PDF Size" aria-current="false" type="button"><i></i></button></div></div></div></section>
     <section id="tools" class="catalog" aria-labelledby="catalog-heading">
       <div class="catalog-top"><div><p class="eyebrow"><span aria-hidden="true"></span> The toolbox</p><h2 id="catalog-heading">All tools</h2></div>
-        <div class="search-wrap"><label class="sr-only" for="tool-search">Search tools</label><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="10.5" cy="10.5" r="5.5"/><path d="m15 15 5 5"/></svg><input id="tool-search" type="search" placeholder="Search tools" autocomplete="off"></div>
+        <div class="search-wrap"><label class="sr-only" for="tool-search">Search tools</label><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="10.5" cy="10.5" r="5.5"/><path d="m15 15 5 5"/></svg><input id="tool-search" type="search" placeholder="Search tools" autocomplete="off"><kbd class="search-kbd" aria-hidden="true">/</kbd></div>
       </div>
       <div id="tool-shortcuts" class="shortcut-strip" hidden role="region" aria-label="Your tool shortcuts">
         <div class="shortcut-head"><span class="shortcut-title">Quick access</span><div class="shortcut-modes" role="group" aria-label="Choose shortcuts"><button type="button" id="pinned-tools">Pinned</button><button type="button" id="recent-tools">Recent</button></div><button type="button" class="clear-recent" id="clear-recent" aria-label="Clear recently used tools">Clear recent</button></div>
@@ -46,13 +46,20 @@
       <div class="grid" id="tool-grid"></div>
       <div id="tool-empty" class="empty" hidden><h3>No matching tools</h3><p>Try a different search or clear the filters.</p><button id="reset-filters" type="button">Clear filters</button></div>
       <noscript><style>.search-wrap{display:none}</style><nav class="fallback-catalog" aria-label="Browse tools">
-        <h3>PDF tools</h3><ul><li><a href="./tools/hue-pdf/">HuePDF</a></li><li><a href="./tools/pdf-editor/">PDF Editor</a></li><li><a href="./tools/document-scanner/">Document Scanner</a></li><li><a href="./tools/pdf-converter/">PDF Converter</a></li><li><a href="./tools/reduce-pdf-size/">Reduce PDF Size</a></li><li><a href="./tools/merge-pdf-images/">Merge PDF &amp; Images</a></li><li><a href="./tools/split-pdf/">Split PDF</a></li><li><a href="./tools/protect-pdf/">Password Protect PDF</a></li></ul>
-        <h3>Image tools</h3><ul><li><a href="./tools/image-toolkit/">Image Toolkit</a></li><li><a href="./tools/background-remover/">Remove Background</a></li></ul>
-        <h3>Utilities</h3><ul><li><a href="./tools/qr-code-generator/">QR Code Generator</a></li><li><a href="./tools/batch-workspace/">Batch Workspace</a></li></ul>
+        <h3>PDF tools</h3><ul><li><a href="./tools/hue-pdf/">HuePDF</a></li><li><a href="./tools/pdf-editor/">PDF Editor</a></li><li><a href="./tools/document-scanner/">Document Scanner</a></li><li><a href="./tools/pdf-converter/">PDF Converter</a></li><li><a href="./tools/reduce-pdf-size/">Reduce PDF Size</a></li><li><a href="./tools/merge-pdf-images/">Merge PDF &amp; Images</a></li><li><a href="./tools/split-pdf/">Split PDF</a></li><li><a href="./tools/protect-pdf/">Password Protect PDF</a></li><li><a href="./tools/unlock-pdf/">Unlock PDF</a></li></ul>
+        <h3>Image tools</h3><ul><li><a href="./tools/image-toolkit/">Image Toolkit</a></li><li><a href="./tools/background-remover/">Remove Background</a></li><li><a href="./tools/passport-photo-maker/">Passport &amp; ID Photo Maker</a></li></ul>
+        <h3>Utilities</h3><ul><li><a href="./tools/qr-code-generator/">QR Code Generator</a></li><li><a href="./tools/batch-workspace/">Batch Workspace</a></li><li><a href="./tools/invoice-generator/">Invoice &amp; Receipt Generator</a></li></ul>
       </nav></noscript>
     </section>
   </main>
   <footer class="wrap footer"><a class="brand" href="./"><img src="/hub-mark.svg" width="30" height="30" alt=""> HueKit</a><p>A home for practical browser tools. <a href="./third-party-notices.txt">Open-source notices</a>.</p></footer>
+  <dialog id="command-palette" class="cmd-dialog" aria-labelledby="cmd-title">
+    <div class="cmd-box">
+      <div class="cmd-head"><label class="sr-only" for="cmd-input" id="cmd-title">Jump to a tool</label><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="10.5" cy="10.5" r="5.5"/><path d="m15 15 5 5"/></svg><input id="cmd-input" type="search" placeholder="Jump to a tool…" autocomplete="off" role="combobox" aria-expanded="true" aria-controls="cmd-list" aria-autocomplete="list"><button type="button" class="cmd-close" id="cmd-close" aria-label="Close quick jump">Esc</button></div>
+      <ul id="cmd-list" class="cmd-list" role="listbox" aria-label="Matching tools"></ul>
+      <div class="cmd-foot"><span><kbd>↑</kbd><kbd>↓</kbd> move</span><span><kbd>Enter</kbd> open</span><span><kbd>Esc</kbd> close</span></div>
+    </div>
+  </dialog>
   <script type="module" src="/hub.js"></script>
 </body>
 </html>

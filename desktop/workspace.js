@@ -47,7 +47,7 @@ if(embedded){
  const index=()=>Number.isInteger(history.state?.hkNav)?history.state.hkNav:null
  let committed=index()??0,restoring=false,pending=null
  history.replaceState({...history.state,hkNav:committed},'')
- function render(){list.replaceChildren();const q=input.value.toLowerCase().trim();for(const [id,t] of byId){if(!(t.title+' '+t.keywords.join(' ')).toLowerCase().includes(q))continue;const a=make('a');a.href='#/tools/'+id;a.textContent=t.title;list.append(a)}if(!list.children.length)list.textContent='No matching tools'}
+ function render(){list.replaceChildren();const q=input.value.toLowerCase().trim();for(const [id,t] of byId){if(!(t.title+' '+t.keywords.join(' ')+' '+(t.badges||[]).join(' ')).toLowerCase().includes(q))continue;const a=make('a');a.href='#/tools/'+id;a.textContent=t.title;list.append(a)}if(!list.children.length)list.textContent='No matching tools'}
  function open(){if(root.open||leave.open||choices.open||staging)return;input.value='';render();root.showModal();input.focus()}
  root.querySelector('button').onclick=()=>root.close();root.onclick=e=>{if(e.target===root)root.close()};input.oninput=render;input.onkeydown=e=>{if(e.key==='ArrowDown'){e.preventDefault();list.querySelector('a')?.focus()}else if(e.key==='Enter')list.querySelector('a')?.click()}
  function keyboard(action){

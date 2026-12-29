@@ -1,4 +1,5 @@
 import {registerWorkflowReceiver} from '../../shared/workflow.js'
+import {bindDropzone} from '../../shared/dropzone.js'
 import {zipSync} from 'fflate'
 import {inspect,transform,outputName} from './engine.js'
 import { mountResultActions } from '../../shared/workflow-results.js'
@@ -21,11 +22,74 @@ async function add(files){if(busy)return;busy=true;draw();const errors=[];let to
  $('error').textContent=errors.join('\n');$('status').textContent='';busy=false;draw()}
 $('files').onchange=e=>{const files=Array.from(e.target.files);e.target.value='';void add(files)}
 $('choose').onclick=()=>$('files').click();$('clear').onclick=()=>{items.forEach(free);items.length=0;$('error').textContent='';$('status').textContent='';draw()}
-for(const event of ['dragenter','dragover','dragleave','drop'])$('drop').addEventListener(event,e=>{e.preventDefault();$('drop').classList.toggle('over',event==='dragenter'||event==='dragover');if(event==='drop')void add(Array.from(e.dataTransfer.files))})
+bindDropzone($('drop'),files=>void add(files),{disabled:()=>busy})
 $('workspace').addEventListener('input',invalidate)
 function settings(){return {mode:$('resize').value,width:$('w').valueAsNumber,height:$('h').valueAsNumber,percent:$('pct').valueAsNumber,lock:$('lock').checked,crop:['left','top','right','bottom'].map(id=>$(id).valueAsNumber),format:$('format').value,quality:$('quality').valueAsNumber}}
+// Bound both decoded image memory and queued output memory. A failed worker
+// is retired; remaining jobs can still be processed using the existing path.
+async function runBatchTransform(list, s, onResult) {
+  const canOffscreen = typeof OffscreenCanvas !== 'undefined' && typeof createImageBitmap === 'function' && typeof Worker !== 'undefined'
+  const pool = []
+  const fallback = async item => {
+    try { return { ok: await transform(item.file, s, item.type) } }
+    catch (e) { return { error: e?.message || 'Cannot process this image.' } }
+  }
+  try {
+    if (canOffscreen && list.length > 1) {
+      for (let i=0; i<Math.min(2, list.length); i++) {
+        try { pool.push(new Worker(new URL('./worker.js', import.meta.url), { type: 'module' })) }
+        catch { break }
+      }
+    }
+    const job = (w, id, item) => new Promise(resolve => {
+      let timer
+      const finish = result => {
+        clearTimeout(timer)
+        w.onmessage = w.onerror = w.onmessageerror = null
+        resolve(result)
+      }
+      const fail = () => {
+        w.terminate()
+        pool[pool.indexOf(w)] = null
+        finish(null)
+      }
+      w.onmessage = ({ data }) => {
+        if (data.id !== id) return
+        finish(data.error ? { error: data.error } : { ok: { blob: data.blob, width: data.width, height: data.height } })
+      }
+      w.onerror = fail
+      w.onmessageerror = fail
+      timer = setTimeout(fail, 60000)
+      try { w.postMessage({ id, file: item.file, settings: s, providedType: item.type }) }
+      catch { fail() }
+    })
+    for (let idx=0; idx<list.length;) {
+      const active = pool.filter(Boolean)
+      if (!active.length) {
+        onResult(idx, await fallback(list[idx]))
+        idx++
+        continue
+      }
+      const count = Math.min(active.length, list.length - idx)
+      const results = await Promise.all(active.slice(0,count).map((w, j) => job(w, idx+j, list[idx+j])))
+      for (let j=0; j<count; j++) onResult(idx+j, results[j] || await fallback(list[idx+j]))
+      idx += count
+    }
+  } finally { pool.forEach(w => w?.terminate()) }
+}
 $('run').onclick=async()=>{if(busy)return;busy=true;items.forEach(free);draw();$('error').textContent='';const s=settings(),used=new Set();let done=0,bytes=0
- try{for(const [index,i] of items.entries()){try{$('status').textContent='Processing '+(index+1)+' of '+items.length+'…';const out=await transform(i.file,s,i.type);if(bytes+out.blob.size>100*MB)throw Error('Batch output exceeds 100 MB; use fewer images or smaller dimensions.');bytes+=out.blob.size;i.out=out;i.url=URL.createObjectURL(out.blob);i.name=outputName(i.file.name,out.blob.type,used);done++}catch(e){i.error=e.message||'Cannot process this image.'}}}finally{busy=false;draw();$('status').textContent=done+' of '+items.length+' ready. '+(done<items.length?'Check the messages beside your images.':'Choose a download below.')}}
+ try{
+  $('status').textContent='Processing 0 of '+items.length+'…'
+  await runBatchTransform(items,s,(idx,r)=>{
+   const i=items[idx]
+   $('status').textContent='Processing '+(idx+1)+' of '+items.length+'…'
+   if(r.error){i.error=r.error;return}
+   const out=r.ok
+   if(bytes+out.blob.size>100*MB){i.error='Batch output exceeds 100 MB; use fewer images or smaller dimensions.';return}
+   bytes+=out.blob.size;i.out=out;i.url=URL.createObjectURL(out.blob);i.name=outputName(i.file.name,out.blob.type,used);done++
+  })
+ }catch(e){$('error').textContent=e?.message||'Cannot process this batch.'}
+ finally{busy=false;draw();$('status').textContent=done+' of '+items.length+' ready. '+(done<items.length?'Check the messages beside your images.':'Choose a download below.')}}
 $('zip').onclick=async()=>{if(busy)return;busy=true;draw();try{const archive=Object.create(null);for(const i of items.filter(i=>i.out))archive[i.name]=new Uint8Array(await i.out.blob.arrayBuffer());const url=URL.createObjectURL(new Blob([zipSync(archive,{level:0})],{type:'application/zip'})),a=make('a','');a.href=url;a.download='huekit-images.zip';a.click();setTimeout(()=>URL.revokeObjectURL(url),60000)}catch{$('error').textContent='Could not create ZIP. Download images individually.'}finally{busy=false;draw()}}
 draw()
 registerWorkflowReceiver('image-toolkit',()=>!busy&&!items.length,async file=>{await add([file]);return items.some(i=>i.file===file)})

@@ -1,1 +1,11 @@
 @import '../reduce-pdf-size/tool.css';.fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:16px}.fields label{display:grid;gap:6px;font-weight:700}.fields input{font:inherit;width:100%;padding:11px 12px;border:1px solid #b5afc3;border-radius:9px}.choice{align-items:center}.choice input{margin:0}.footnote+a,main>small a{color:var(--purple)}#result:not([hidden]){margin-top:16px}#result a{font-size:.96rem}
+
+.strength-row{display:flex;align-items:center;gap:10px;margin:10px 0 4px}
+.strength-track{flex:1;height:6px;border-radius:999px;background:var(--border,#dedbe8);overflow:hidden}
+#strength-fill{display:block;height:100%;width:0;border-radius:999px;transition:width .2s,background-color .2s}
+#strength-label{font-size:.82rem;font-weight:700;min-width:74px;text-align:right}
+.perm-box{margin-top:14px;padding-top:10px;border-top:1px solid var(--border,#dedbe8)}
+.perm-box summary{cursor:pointer;font-weight:700;font-size:.9rem}
+.perm-grid{display:grid;gap:10px;margin-top:10px}
+.perm-grid>label:first-child{display:grid;gap:5px;font-weight:650;font-size:.86rem}
+.perm-grid select{font:inherit;padding:9px 10px;border:1px solid var(--border,#b5afc3);border-radius:9px;background:var(--control,#fff);color:inherit}

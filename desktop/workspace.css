@@ -102,3 +102,7 @@ html.hk-embedded.hk-hue-editor body>header:has(#help),html.hk-embedded.hk-hue-ed
 
 /* Keep every tool reachable in short windows and the compact icon rail. */
 .hk-rail > *{flex-shrink:0}.hk-launcher nav{max-height:min(48vh,28rem);overflow-y:auto;overscroll-behavior:contain}.hk-rail .hk-nav:focus-visible{outline:2px solid currentColor;outline-offset:-2px}
+
+/* Capability badges on Desktop dashboard cards */
+.hk-card-chips{display:flex;flex-wrap:wrap;gap:5px;margin-top:auto;padding-top:11px}
+.hk-card-chip{display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;font:650 11px/1.35 'Segoe UI',system-ui,sans-serif;background:var(--hk-active);color:var(--hk-accent);border:1px solid color-mix(in srgb,var(--hk-accent) 18%,transparent)}

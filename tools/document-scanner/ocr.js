@@ -9,7 +9,7 @@ export async function createOcrSession({onProgress}={}) {
   let fail;const failure=new Promise((_,reject)=>{fail=reject}); const worker=await Promise.race([failure,createWorker('eng',1,{
     langPath:new URL('../../ocr-model/',document.baseURI).href,
     workerPath:new URL(workerUrl,location.href).href,workerBlobURL:false,
-    corePath:new URL(coreUrl,location.href).href,cacheMethod:'none',
+    corePath:new URL(coreUrl,location.href).href,cacheMethod:'write',
     errorHandler:e=>fail(new Error(String(e))),logger:m=>onProgress?.({status:m.status,progress:m.progress??0})
   })])
   const fonts=new WeakMap()

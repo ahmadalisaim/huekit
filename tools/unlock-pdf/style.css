@@ -1,0 +1,14 @@
+@import '../reduce-pdf-size/tool.css';
+.fields{display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
+.fields label{display:grid;gap:6px;font-weight:700}
+.fields input{font:inherit;width:100%;padding:11px 12px;border:1px solid #b5afc3;border-radius:9px}
+.choice{align-items:center}
+.choice input{margin:0}
+.badge-pill{display:inline-flex;align-items:center;gap:6px;margin-top:12px;padding:6px 11px;border-radius:999px;font-size:.82rem;font-weight:700;background:var(--tint);color:var(--accent);border:1px solid var(--border)}
+.badge-pill.ok{background:#e7f7ef;color:#176542;border-color:#b6e3cb}
+.dark .badge-pill.ok{background:#1d3b2d;color:#9ef0c4;border-color:#2f634a}
+.footnote+a,main>small a{color:var(--purple)}
+#result:not([hidden]){margin-top:16px}
+#result a{font-size:.96rem}
+#handoff:empty{display:none}
+#handoff{margin-top:12px}

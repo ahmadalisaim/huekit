@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url'
 const entry = path => fileURLToPath(new URL(path, import.meta.url))
 export default defineConfig({
   base: './',
+  worker: { format: 'es' },
   plugins: [converterResources,{name:'tool-visits',transformIndexHtml:{order:'pre',handler(html,ctx){return /^\/tools\/[a-z0-9-]+\/index\.html$/.test(ctx.path)?html.replace('</head>','<script type="module" src="/tools/visit.js"></script></head>'):html}}}],
   build: {
     rolldownOptions: {
@@ -22,6 +23,9 @@ export default defineConfig({
         pdfEditor: entry('./tools/pdf-editor/index.html'),
         mergePdfImages: entry('./tools/merge-pdf-images/index.html'),
         huePdf: entry('./tools/hue-pdf/index.html'),
+        unlockPdf: entry('./tools/unlock-pdf/index.html'),
+        invoiceGenerator: entry('./tools/invoice-generator/index.html'),
+        passportPhotoMaker: entry('./tools/passport-photo-maker/index.html'),
       },
     },
   },
