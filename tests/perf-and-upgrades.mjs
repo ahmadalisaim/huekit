@@ -95,7 +95,7 @@ try {
 
     // Load draft JSON restores original invoice
     await p.locator('#load-draft').setInputFiles({ name: 'draft.json', mimeType: 'application/json', buffer: draftBuf })
-    assert.equal(await p.locator('[name="number"]').inputValue(), 'INV-2026-042')
+    await p.waitForFunction(() => document.querySelector('[name="number"]').value === 'INV-2026-042')
     assert.equal(await p.locator('[name="toName"]').inputValue(), 'Boreal Coffee Roasters')
     assert.deepEqual(errs, [])
     await p.close()
