@@ -52,14 +52,26 @@ function addItemRow({ description = '', qty = 1, rate = 0 } = {}) {
 
 const PROFILE_KEY = 'huekit.invoice.profile.v1'
 
-function buildSepaPayload({ fromName, sepaIban, sepaBic, number, total }) {
+function buildSepaPayload({ fromName, sepaIban, sepaBic, number, total, currency, kind, paid }) {
   const iban = String(sepaIban || '').replace(/\s+/g, '').toUpperCase()
-  const name = String(fromName || '').trim().slice(0, 70)
-  if (!/^[A-Z]{2}\d{2}[A-Z0-9]{11,30}$/.test(iban) || !name) return ''
+  const name = String(fromName || '').replace(/[\r\n]/g, ' ').trim().slice(0, 70)
   const bic = String(sepaBic || '').replace(/\s+/g, '').toUpperCase()
-  const amt = total > 0 ? 'EUR' + total.toFixed(2) : ''
-  const ref = String(number || '').trim().slice(0, 140)
-  return ['BCD', '002', '1', 'SCT', bic, name, iban, amt, '', '', ref].join('\n')
+  const ref = String(number || '').replace(/[\r\n]/g, ' ').trim().slice(0, 140)
+  if (currency !== 'EUR') return { error: 'SEPA payments require an invoice in EUR.' }
+  if (kind === 'receipt' || paid) return { error: 'SEPA payment QR is unavailable for receipts or paid invoices.' }
+  if (!name || !ref) return { error: 'Enter the payee name and invoice number.' }
+  if (!/^[A-Z]{2}\d{2}[A-Z0-9]{11,30}$/.test(iban)) return { error: 'Enter your valid IBAN.' }
+  let remainder = 0
+  for (const c of iban.slice(4) + iban.slice(0, 4)) {
+    const digits = /[A-Z]/.test(c) ? String(c.charCodeAt(0) - 55) : c
+    for (const d of digits) remainder = (remainder * 10 + Number(d)) % 97
+  }
+  if (remainder !== 1) return { error: 'Check the IBAN checksum.' }
+  if (bic && !/^[A-Z]{6}[A-Z0-9]{2}([A-Z0-9]{3})?$/.test(bic)) return { error: 'Enter a valid BIC, or leave it blank.' }
+  if (!Number.isFinite(total) || total < 0.01 || total > 999999999.99) return { error: 'Enter a positive invoice total within the SEPA amount limit.' }
+  const payload = ['BCD', '002', '1', 'SCT', bic, name, iban, 'EUR' + total.toFixed(2), '', '', ref].join('\n')
+  if (new TextEncoder().encode(payload).length > 331) return { error: 'The SEPA QR fields are too long. Shorten the payee name or reference.' }
+  return { payload }
 }
 
 function nextNumber(num) {
@@ -107,7 +119,9 @@ function readData() {
   }
   if (base.qrMode === 'sepa') {
     const totals = computeTotals(base)
-    base.qrValue = buildSepaPayload({ ...base, total: totals.total })
+    const qr = buildSepaPayload({ ...base, total: totals.total })
+    base.qrValue = qr.payload || ''
+    base.qrError = qr.error || ''
     base.qrLabel = 'SEPA / EPC Transfer'
   }
   return base
@@ -155,6 +169,9 @@ function refresh() {
   form.elements.accentCustom.hidden = form.elements.accentPreset.value !== 'Custom'
   $('qr-link-wrap').hidden = data.qrMode !== 'link'
   $('qr-sepa-wrap').hidden = data.qrMode !== 'sepa'
+  $('sepa-validation').textContent = data.qrError || ''
+  $('sepa-validation').hidden = !data.qrError
+  downloadBtn.disabled = busy || Boolean(data.qrError)
   $('page-meta').textContent = (data.paper === 'letter' ? 'US Letter' : 'A4') + ' · PDF'
 
   // Line row amounts
@@ -250,14 +267,16 @@ function refresh() {
 
 function setBusy(on) {
   busy = on
-  downloadBtn.disabled = on
+  downloadBtn.disabled = on || Boolean(readData().qrError)
   downloadBtn.setAttribute('aria-busy', String(on))
 }
 
 async function generatePdf() {
   const gen = dataGen
   if (cached?.gen === gen) return cached.file
-  const file = await buildInvoicePdf(readData())
+  const data = readData()
+  if (data.qrError) throw Error(data.qrError)
+  const file = await buildInvoicePdf(data)
   if (gen === dataGen) cached = { gen, file }
   return file
 }
@@ -265,7 +284,7 @@ async function generatePdf() {
 const handoff = mountResultActions($('handoff'), {
   source: 'invoice-generator',
   mime: 'application/pdf',
-  enabled: () => !busy,
+  enabled: () => !busy && !readData().qrError,
   file: generatePdf,
   status: msg => say(msg),
   busy: setBusy,
@@ -313,6 +332,23 @@ $('logo-clear').onclick = () => {
   refresh()
 }
 
+function logoDataUrl(maxBytes) {
+  if (!logo?.bytes || logo.bytes.length > maxBytes) return ''
+  let bin = ''
+  for (let i = 0; i < logo.bytes.length; i += 8192) bin += String.fromCharCode(...logo.bytes.subarray(i, i + 8192))
+  return `data:${logo.type};base64,${btoa(bin)}`
+}
+
+function restoreLogo(dataUrl) {
+  if (!/^data:image\/(png|jpeg);base64,/.test(dataUrl || '')) return
+  const [head, b64] = dataUrl.split(',')
+  if (b64.length > Math.ceil(5 * 1024 * 1024 / 3) * 4) throw Error('Logo is too large.')
+  const type = head.includes('jpeg') ? 'image/jpeg' : 'image/png'
+  const bin = atob(b64)
+  const bytes = Uint8Array.from(bin, c => c.charCodeAt(0))
+  applyLogoBytes(bytes, type)
+}
+
 function syncProfileButtons() {
   let has = false
   try { has = Boolean(localStorage.getItem(PROFILE_KEY)) } catch {}
@@ -336,14 +372,7 @@ function loadSavedProfile() {
     if (p.sepaIban) f.sepaIban.value = p.sepaIban
     if (p.sepaBic) f.sepaBic.value = p.sepaBic
     if (p.lastNumber) f.number.value = nextNumber(p.lastNumber)
-    if (p.logoDataUrl && /^data:image\/(png|jpeg);base64,/.test(p.logoDataUrl)) {
-      const [head, b64] = p.logoDataUrl.split(',')
-      const type = head.includes('jpeg') ? 'image/jpeg' : 'image/png'
-      const bin = atob(b64)
-      const bytes = new Uint8Array(bin.length)
-      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i)
-      applyLogoBytes(bytes, type)
-    }
+    if (p.logoDataUrl) restoreLogo(p.logoDataUrl)
     return true
   } catch {
     return false
@@ -352,12 +381,7 @@ function loadSavedProfile() {
 
 $('save-profile').onclick = () => {
   const f = form.elements
-  let logoDataUrl = ''
-  if (logo?.bytes && logo.bytes.length <= 250 * 1024) {
-    let bin = ''
-    for (let i = 0; i < logo.bytes.length; i += 8192) bin += String.fromCharCode(...logo.bytes.subarray(i, i + 8192))
-    logoDataUrl = `data:${logo.type};base64,${btoa(bin)}`
-  }
+  const savedLogo = logoDataUrl(250 * 1024)
   const profile = {
     fromName: f.fromName.value,
     fromEmail: f.fromEmail.value,
@@ -370,12 +394,14 @@ $('save-profile').onclick = () => {
     sepaIban: f.sepaIban.value,
     sepaBic: f.sepaBic.value,
     lastNumber: f.number.value,
-    logoDataUrl,
+    logoDataUrl: savedLogo,
   }
   try {
     localStorage.setItem(PROFILE_KEY, JSON.stringify(profile))
     syncProfileButtons()
-    say('Business profile saved locally in this browser. Next invoice will auto-increment.')
+    say(logo && !savedLogo
+      ? 'Business profile saved locally, without the logo (over 250 KB). Next invoice will increment from this saved number.'
+      : 'Business profile saved locally in this browser. Next invoice will increment from this saved number.')
   } catch {
     say('Could not save business profile (storage unavailable or logo too large).', true)
   }
@@ -391,6 +417,7 @@ $('save-draft').onclick = () => {
   const f = form.elements
   const draft = {
     version: 1,
+    logoDataUrl: logoDataUrl(5 * 1024 * 1024),
     kind: f.kind.value,
     number: f.number.value,
     issueDate: f.issueDate.value,
@@ -438,7 +465,14 @@ $('load-draft').onchange = async e => {
   e.target.value = ''
   if (!file) return
   try {
+    if (file.size > 8 * 1024 * 1024) throw Error('Draft is too large.')
     const draft = JSON.parse(await file.text())
+    if (draft?.version !== 1 || !Array.isArray(draft.items) || !draft.items.length ||
+        draft.items.length > 100 || !draft.items.every(it => it && typeof it === 'object')) throw Error('Invalid draft.')
+    // A draft is its own document, not a patch over the current invoice.
+    form.reset()
+    clearLogo()
+    if (draft.logoDataUrl) restoreLogo(draft.logoDataUrl)
     const f = form.elements
     for (const key of ['kind', 'number', 'issueDate', 'dueDate', 'paymentMethod', 'currency', 'paper', 'accentPreset', 'accentCustom', 'fromName', 'fromEmail', 'fromAddress', 'toName', 'toEmail', 'toAddress', 'taxRate', 'discount', 'discountType', 'shipping', 'notes', 'qrMode', 'qrValue', 'qrLabel', 'sepaIban', 'sepaBic']) {
       if (draft[key] !== undefined && f[key]) f[key].value = String(draft[key])
@@ -492,8 +526,8 @@ function loadSample() {
   f.qrMode.value = 'link'
   f.qrValue.value = 'https://pay.example.com/inv-2026-042'
   f.qrLabel.value = 'Scan to pay online'
-  f.sepaIban.value = 'NL91ABNA0417164300'
-  f.sepaBic.value = 'ABNANL2A'
+  f.sepaIban.value = ''
+  f.sepaBic.value = ''
   itemsList.replaceChildren()
   addItemRow({ description: 'Brand identity refresh & style guide', qty: 1, rate: 1200 })
   addItemRow({ description: 'Packaging design (3 SKUs)', qty: 3, rate: 220 })

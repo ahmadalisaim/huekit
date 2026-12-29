@@ -144,10 +144,11 @@
           </div>
           <div id="qr-sepa-wrap" hidden>
             <div class="grid-2">
-              <label class="field">SEPA IBAN<input name="sepaIban" placeholder="NL91ABNA0417164300" maxlength="34" spellcheck="false"></label>
-              <label class="field">BIC (optional)<input name="sepaBic" placeholder="ABNANL2A" maxlength="11" spellcheck="false"></label>
+              <label class="field">SEPA IBAN<input name="sepaIban" placeholder="Your IBAN" maxlength="34" spellcheck="false"></label>
+              <label class="field">BIC (optional)<input name="sepaBic" placeholder="Your bank BIC" maxlength="11" spellcheck="false"></label>
             </div>
-            <small style="display:block;margin-bottom:8px">Builds a standard EPC069-12 SEPA QR code using your business name, IBAN, invoice #, and grand total in EUR.</small>
+            <small style="display:block;margin-bottom:8px">Builds a SEPA payment QR using your business name, IBAN, invoice #, and grand total in EUR. Double-check your bank details before sharing.</small>
+            <p id="sepa-validation" role="status" hidden></p>
           </div>
         </details>
       </form>

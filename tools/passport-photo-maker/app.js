@@ -1,5 +1,6 @@
 import { PRESETS, BG_COLORS, SHEETS, mmToPx, computeSheetGrid } from './presets.js'
 import { buildPhotoSheetPdf } from './pdf.js'
+import { withPrintDensity } from './print-density.js'
 import { registerWorkflowReceiver } from '../../shared/workflow.js'
 import { mountResultActions } from '../../shared/workflow-results.js'
 import { bindDropzone } from '../../shared/dropzone.js'
@@ -231,7 +232,7 @@ async function exportSingle(mime = 'image/jpeg') {
   c.width = c.height = 1
   if (!blob) throw Error('Could not export the photo.')
   const ext = mime === 'image/png' ? 'png' : 'jpg'
-  return new File([blob], `${fileName}-${spec.id}-300dpi.${ext}`, { type: mime })
+  return new File([await withPrintDensity(blob)], `${fileName}-${spec.id}-300dpi.${ext}`, { type: mime })
 }
 
 async function exportSheetJpg() {
@@ -267,7 +268,7 @@ async function exportSheetJpg() {
   const blob = await new Promise(res => sheet.toBlob(res, 'image/jpeg', 0.96))
   sheet.width = sheet.height = 1
   if (!blob) throw Error('Could not create Kiosk JPG sheet.')
-  return new File([blob], `huekit-id-sheet-${Math.round(spec.wMm)}x${Math.round(spec.hMm)}mm-${sheetId}-300dpi.jpg`, { type: 'image/jpeg' })
+  return new File([await withPrintDensity(blob)], `huekit-id-sheet-${Math.round(spec.wMm)}x${Math.round(spec.hMm)}mm-${sheetId}-300dpi.jpg`, { type: 'image/jpeg' })
 }
 
 async function exportSheetPdf() {

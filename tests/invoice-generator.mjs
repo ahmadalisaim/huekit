@@ -104,6 +104,55 @@ try {
   assert.ok(info1.text.includes('Boreal Coffee Roasters'), 'Client in PDF text')
   assert.equal(info1.qrText, 'https://pay.example.com/inv-2026-042', 'Embedded Payment QR decodes cleanly')
 
+  // SEPA requires explicitly supplied valid payment details and a positive EUR invoice.
+  await page.locator('[name="qrMode"]').selectOption('sepa')
+  assert.equal(await page.locator('[name="sepaIban"]').inputValue(), '')
+  assert.ok(await page.locator('#download-pdf').isDisabled())
+  assert.ok(await page.locator('#pv-qr-wrap').isHidden())
+  // Synthetic bank identifier and valid checksum; no actual transfer is attempted.
+  await page.locator('[name="sepaIban"]').fill('NL00TEST0000000000')
+  await page.locator('[name="sepaBic"]').fill('TESTNL2A')
+  await page.locator('#sepa-validation').filter({ hasText: 'checksum' }).waitFor()
+  // Checksum below is synthetic.
+  // Calculate the fixture checksum, rather than relying on any published account.
+  const digits = 'TEST0000000000NL00'.replace(/[A-Z]/g, c => String(c.charCodeAt(0) - 55))
+  const iban = 'NL' + String(98n - BigInt(digits) % 97n).padStart(2, '0') + 'TEST0000000000'
+  await page.locator('[name="sepaIban"]').fill(iban)
+  const qrText = await page.evaluate(() => {
+    const c = document.getElementById('pv-qr')
+    const d = c.getContext('2d').getImageData(0, 0, c.width, c.height)
+    return window.jsQR(d.data, d.width, d.height)?.data
+  })
+  assert.ok(qrText?.startsWith('BCD\n002\n1\nSCT\nTESTNL2A\nStudio North Design\n' + iban + '\nEUR'))
+  await page.locator('[name="currency"]').selectOption('USD')
+  assert.ok(await page.locator('#download-pdf').isDisabled())
+  assert.ok(await page.locator('#pv-qr-wrap').isHidden())
+  await page.locator('[name="currency"]').selectOption('EUR')
+  assert.ok(await page.locator('#download-pdf').isEnabled())
+  const sepaDl = page.waitForEvent('download')
+  await page.locator('#download-pdf').click()
+  const sepaPdf = await readFile(await (await sepaDl).path())
+  const sepaInfo = await page.evaluate(b64 => window.inspectInvoicePdf(b64), sepaPdf.toString('base64'))
+  assert.equal(sepaInfo.qrText, qrText)
+
+  // Profile and draft are local, preserve the current sender and invoice number.
+  await page.locator('#save-profile').click()
+  const draftDl = page.waitForEvent('download')
+  await page.locator('#save-draft').click()
+  const draftBuffer = await readFile(await (await draftDl).path())
+  await page.reload({ waitUntil: 'networkidle' })
+  assert.equal(await page.locator('[name="fromName"]').inputValue(), 'Studio North Design')
+  assert.equal(await page.locator('[name="number"]').inputValue(), 'INV-2026-043')
+  await page.locator('#clear-profile').click()
+  await page.locator('#logo-clear').click()
+  assert.ok(await page.locator('#pv-logo').isHidden())
+  await page.locator('#load-draft').setInputFiles({ name: 'draft.json', mimeType: 'application/json', buffer: draftBuffer })
+  await page.locator('[name="number"]').waitFor()
+  await page.waitForFunction(() => document.querySelector('[name="number"]').value === 'INV-2026-042')
+  assert.equal(await page.locator('[name="toName"]').inputValue(), 'Boreal Coffee Roasters')
+  assert.ok(await page.locator('#pv-logo').isVisible())
+  await page.locator('[name="qrMode"]').selectOption('link')
+
   // 2. Receipt mode + INR Unicode currency + PAID badge
   await page.locator('.seg label', { hasText: 'Receipt' }).click()
   assert.equal(await page.locator('#pv-title').textContent(), 'RECEIPT')

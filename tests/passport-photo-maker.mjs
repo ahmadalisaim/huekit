@@ -94,6 +94,19 @@ try {
     return { w: img.naturalWidth, h: img.naturalHeight }
   }, pngBuf.toString('base64'))
   assert.deepEqual(dims, { w: 600, h: 600 })
+  const density = pngBuf.indexOf(Buffer.from('pHYs'))
+  assert.ok(density > 0)
+  assert.equal(pngBuf.readUInt32BE(density + 4), 11811)
+  assert.equal(pngBuf.readUInt32BE(density + 8), 11811)
+  assert.equal(pngBuf[density + 12], 1)
+  const dlJpg = page.waitForEvent('download')
+  await page.locator('#dl-jpg').click()
+  const jpg = await readFile(await (await dlJpg).path())
+  const jfif = jpg.indexOf(Buffer.from([74,70,73,70,0]))
+  assert.ok(jfif > 0)
+  assert.equal(jpg[jfif + 7], 1)
+  assert.equal(jpg.readUInt16BE(jfif + 8), 300)
+  assert.equal(jpg.readUInt16BE(jfif + 10), 300)
 
   // Run on-device AI background removal and switch fill swatch
   await page.locator('#preset').selectOption('eu')
@@ -103,6 +116,23 @@ try {
   assert.equal(await page.locator('.swatch', { hasText: 'Light Blue' }).getAttribute('aria-pressed'), 'true')
 
   // Download 1:1 printable cut-sheet PDF on 4×6 and verify page dimensions
+  await page.locator('#auto-frame').click()
+  await page.locator('#status', { hasText: 'Auto-framed' }).waitFor()
+  const dlSheet = page.waitForEvent('download')
+  await page.locator('#dl-sheet-jpg').click()
+  const sheet = await readFile(await (await dlSheet).path())
+  const jfifSheet = sheet.indexOf(Buffer.from([74,70,73,70,0]))
+  assert.ok(jfifSheet > 0)
+  assert.equal(sheet[jfifSheet + 7], 1)
+  assert.equal(sheet.readUInt16BE(jfifSheet + 8), 300)
+  assert.equal(sheet.readUInt16BE(jfifSheet + 10), 300)
+  const sheetDims = await page.evaluate(async b64 => {
+    const img = new Image()
+    img.src = 'data:image/jpeg;base64,' + b64
+    await img.decode()
+    return { w: img.naturalWidth, h: img.naturalHeight }
+  }, sheet.toString('base64'))
+  assert.deepEqual(sheetDims, { w: 1800, h: 1200 })
   const dlPdf = page.waitForEvent('download')
   await page.locator('#dl-pdf').click()
   const pdfFile = await dlPdf
