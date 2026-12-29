@@ -53,7 +53,7 @@ try{
  await page.locator('input[name=url]').fill('https://example.com/synthetic')
  await action().waitFor()
  await action().click()
- assert.deepEqual((await page.locator('.hk-result-choices button').evaluateAll(bs=>bs.map(b=>b.getAttribute('aria-label')))).sort(),['Document Scanner','Image Toolkit','Merge PDF & Images','Remove Background'].sort())
+ assert.deepEqual((await page.locator('.hk-result-choices button').evaluateAll(bs=>bs.map(b=>b.getAttribute('aria-label')))).sort(),['Document Scanner','Image Toolkit','Merge PDF & Images','Remove Background','Passport & ID Photo'].sort())
  await page.locator('.hk-result-chooser').getByRole('button',{name:'Cancel'}).click()
  await open('Image Toolkit','QR Code Generator',async f=>{
    assert.match(await f.locator('#items').innerText(),/huekit-qr.png/)
@@ -74,7 +74,7 @@ try{
  await page.locator('#generate').waitFor();await page.locator('#generate').click()
  await action().waitFor()
  await action().click()
- assert.deepEqual((await page.locator('.hk-result-choices button').evaluateAll(bs=>bs.map(b=>b.getAttribute('aria-label')))).sort(),['HuePDF','PDF Converter','PDF Editor','Merge PDF & Images','Reduce PDF Size','Protect PDF'].sort())
+ assert.deepEqual((await page.locator('.hk-result-choices button').evaluateAll(bs=>bs.map(b=>b.getAttribute('aria-label')))).sort(),['HuePDF','PDF Converter','PDF Editor','Merge PDF & Images','Reduce PDF Size','Protect PDF','Unlock PDF'].sort())
  await page.locator('.hk-result-chooser').getByRole('button',{name:'Cancel'}).click()
  await open('HuePDF','Split PDF',async f=>{await f.locator('#viewer').waitFor();assert.match(await f.locator('#filename').innerText(),/test-layout-selected.pdf/)})
  await open('PDF Converter','Split PDF',async f=>{assert.match(await f.locator('#file-info').innerText(),/1 PDF/)})
