@@ -1,30 +1,31 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><script>try{document.documentElement.classList.toggle('dark',localStorage.getItem('theme')==='dark')}catch{}</script>
 <meta name="theme-color" content="#f6f7fb"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="Process PDFs and pictures together on your device. Download the results individually or as a ZIP."><title>Batch Workspace | HueKit</title>
-<link rel="icon" href="../../hub-mark.svg">  <script type="module" crossorigin src="../../assets/batchWorkspace-BMCf506K.js"></script>
-  <link rel="modulepreload" crossorigin href="../../assets/discovery-DhvK0cDf.js">
-  <link rel="modulepreload" crossorigin href="../../assets/hub-theme-B4RDd-eF.js">
-  <link rel="modulepreload" crossorigin href="../../assets/workflow-Dz9ftOdn.js">
+<link rel="icon" href="../../hub-mark.svg">  <script type="module" crossorigin src="../../assets/batchWorkspace-DGGBQDqo.js"></script>
+  <link rel="modulepreload" crossorigin href="../../assets/discovery-DmJktu_E.js">
+  <link rel="modulepreload" crossorigin href="../../assets/hub-theme-CEODWDf2.js">
+  <link rel="modulepreload" crossorigin href="../../assets/workflow-DI1vVqhG.js">
   <link rel="modulepreload" crossorigin href="../../assets/preload-helper-R788qrqa.js">
-  <link rel="modulepreload" crossorigin href="../../assets/workflow-results-Bi93ud_m.js">
+  <link rel="modulepreload" crossorigin href="../../assets/workflow-results-D5E1BtnN.js">
+  <link rel="modulepreload" crossorigin href="../../assets/dropzone-BhcwbAQ3.js">
   <link rel="stylesheet" crossorigin href="../../assets/workflow-CHoN2582.css">
-  <link rel="stylesheet" crossorigin href="../../assets/workflow-results-vDD3WZeU.css">
-  <link rel="stylesheet" crossorigin href="../../assets/batchWorkspace-MbWbad5W.css">
-  <link rel="stylesheet" crossorigin href="../../assets/tool-theme-J45-8v_C.css">
+  <link rel="stylesheet" crossorigin href="../../assets/workflow-results-BmTmtZP7.css">
+  <link rel="stylesheet" crossorigin href="../../assets/batchWorkspace-CQji45gc.css">
+  <link rel="stylesheet" crossorigin href="../../assets/tool-theme-Dpf2LEv_.css">
 </head>
-<body><header><nav aria-label="Breadcrumb"><a href="../../"><img src="../../hub-mark.svg" width="32" height="32" alt="">HueKit</a><span>/</span><strong>Batch Workspace</strong><button id="theme" class="hk-theme-toggle" hidden aria-label="Switch theme"><svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 13A9 9 0 0 1 11 3a7 7 0 0 0 10 10Z"/></svg><svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 1v3m0 16v3M1 12h3m16 0h3M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg></button></nav></header>
+<body><header><nav aria-label="Breadcrumb"><a href="../../"><img src="../../hub-mark.svg" width="32" height="32" alt="">HueKit</a><span aria-hidden="true">/</span><strong>Batch Workspace</strong><button type="button" id="theme" class="hk-theme-toggle" hidden aria-label="Switch to dark mode"></button></nav></header>
 <main><p class="kicker">HUEKIT / UTILITIES</p><h1>Batch Workspace</h1><p class="lead">One queue for your PDFs and pictures. Process them together, then choose what to download.</p>
 <input id="files" type="file" accept=".pdf,.jpg,.jpeg,.png,.webp" multiple hidden>
-<section class="box upload" id="drop"><div><h2>Add files</h2><p>Drop PDFs, JPGs, PNGs or WebP images here.</p><small>Up to 20 files and 100 MB total. Nothing is uploaded.</small></div><button id="choose" class="primary" disabled>Choose files</button></section>
+<section class="box hk-dropzone upload" id="drop"><div class="hk-dz-row"><div class="hk-dz-lead"><span class="hk-dz-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 16V4m0 0-4 4m4-4 4 4M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg></span><div class="hk-dz-copy"><h2>Add files</h2><p>Drop PDFs, JPGs, PNGs or WebP images here.</p><span class="hk-dz-release" aria-hidden="true">Release to add files</span></div></div><button id="choose" class="primary" disabled>Choose files</button></div><small>Up to 20 files and 100 MB total. Nothing is uploaded.</small></section>
 <p id="error" role="alert"></p>
 <section class="box" id="work" hidden>
 <div class="between"><div><p class="kicker">WORKSPACE</p><h2 id="heading">Your queue</h2></div><button id="clear" class="quiet">Clear queue</button></div>
 <div class="settings">
-<fieldset id="pdfSettings" hidden><legend>PDFs</legend><label>Action<select id="pdfAction"><option value="reduce">Reduce PDF size</option><option value="convert">Convert PDF</option><option value="extract">Extract pages</option><option value="protect">Password-protect</option></select></label>
+<fieldset id="pdfSettings" hidden><legend>PDFs</legend><label>Action<select id="pdfAction"><option value="reduce">Reduce PDF size</option><option value="convert">Convert PDF</option><option value="extract">Extract pages</option><option value="protect">Password-protect</option><option value="unlock">Unlock PDF (remove password)</option></select></label>
 <label id="levelLabel">Compression<select id="level"><option value="balanced">Balanced</option><option value="gentle">Keep image quality</option><option value="small">Smallest file</option></select></label>
 <label id="convertLabel" hidden>Convert to<select id="pdfFormat"><option value="docx">Word (.docx)</option><option value="xlsx">Excel (.xlsx)</option><option value="pptx">PowerPoint (.pptx)</option><option value="txt">Text (.txt)</option><option value="jpg">JPG images</option><option value="png">PNG images</option></select></label>
 <label id="rangeLabel" hidden>Pages to keep<input id="range" value="1" autocomplete="off" placeholder="1-3, 5"></label>
-<div class="passwords" id="passwords" hidden><label>Opening password<input id="pass" type="password" autocomplete="new-password" spellcheck="false"></label><label>Confirm password<input id="confirm" type="password" autocomplete="new-password" spellcheck="false"></label></div>
+<div class="passwords" id="passwords" hidden><label><span id="passLabel">Opening password</span><input id="pass" type="password" autocomplete="new-password" spellcheck="false"></label><label id="confirmWrap">Confirm password<input id="confirm" type="password" autocomplete="new-password" spellcheck="false"></label></div>
 <small id="pdfHelp"></small></fieldset>
 <fieldset id="imageSettings" hidden><legend>Images</legend><label>Save as<select id="imageFormat"><option value="original">Original format</option><option value="image/jpeg">JPG</option><option value="image/png">PNG</option><option value="image/webp">WebP</option></select></label>
 <label>Size<select id="size"><option value="100">Original dimensions</option><option value="75">75% of original</option><option value="50">50% of original</option><option value="25">25% of original</option></select></label>
