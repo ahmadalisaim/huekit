@@ -6,6 +6,18 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { chromium } from 'playwright'
 import { PDFDocument, StandardFonts } from 'pdf-lib'
+import { getDocument as readIndependent } from 'pdfjs-dist/legacy/build/pdf.mjs'
+async function checkPages(bytes, password) {
+  const task = readIndependent({ data: new Uint8Array(bytes), password, useSystemFonts: true })
+  try {
+    const doc = await task.promise
+    assert.equal(doc.numPages, 2)
+    for (let i=1; i<=2; i++) {
+      const text = await (await doc.getPage(i)).getTextContent()
+      assert.equal(text.items.map(x=>x.str||'').join('').trim(), 'Secret statement page '+i)
+    }
+  } finally { await task.destroy() }
+}
 import { encrypt, run } from '../public/protect-pdf/index.js'
 
 const home = new URL(process.argv[2] || process.env.HUEKIT_TEST_URL || 'http://127.0.0.1:5173/')
@@ -21,6 +33,9 @@ const plainBytes = new Uint8Array(await plainDoc.save())
 const PASS = 'HueKit-Unlock-2026!'
 const lockedRes = await encrypt(plainBytes, { userPassword: PASS, ownerPassword: 'Owner-Secret-2026!' })
 const lockedBytes = lockedRes.bytes
+await assert.rejects(checkPages(lockedBytes), e => e.name === 'PasswordException')
+await assert.rejects(checkPages(lockedBytes, 'wrong-password-123'), e => e.name === 'PasswordException')
+await checkPages(lockedBytes, PASS)
 
 const ownerOnlyRes = await encrypt(plainBytes, {
   userPassword: '',
@@ -78,6 +93,7 @@ try {
   // Confirm unlocked PDF is truly unencrypted and readable with 2 pages
   const probe = await run(['--is-encrypted', 'input.pdf'], { 'input.pdf': new Uint8Array(unlockedBuf) })
   assert.notEqual(probe.exitCode, 0, 'Unlocked PDF must not be encrypted')
+  await checkPages(unlockedBuf)
   const parsed = await PDFDocument.load(unlockedBuf)
   assert.equal(parsed.getPageCount(), 2)
 
@@ -91,10 +107,15 @@ try {
   if (await leave.isVisible().catch(() => false)) await leave.getByRole('button', { name: 'Continue anyway' }).click()
   await page.locator('dialog.wf-stage').waitFor({ state: 'detached' })
 
-  // 5. Owner-restrictions-only PDF unlocks cleanly with blank password
+  // 5. Restrictions-only PDF requires its nonempty verified owner password.
   await page.locator('#file').setInputFiles({ name: 'restricted.pdf', mimeType: 'application/pdf', buffer: Buffer.from(ownerOnlyBytes) })
   await page.locator('#lock-state').filter({ hasText: 'permission restrictions' }).waitFor({ timeout: 30000 })
-  assert.equal(await page.locator('#run').isDisabled(), false)
+  assert.equal(await page.locator('#run').isDisabled(), true)
+  await page.locator('#pass').fill('wrong-owner')
+  await page.locator('#run').click()
+  await page.locator('#status').filter({ hasText: 'Incorrect password' }).waitFor()
+  assert.equal(await page.locator('#result').isHidden(), true)
+  await page.locator('#pass').fill('Owner-Restrictions-2026!')
   await page.locator('#run').click()
   await page.locator('#result').waitFor({ state: 'visible', timeout: 30000 })
   const dl2 = page.waitForEvent('download')
@@ -104,6 +125,20 @@ try {
   const probe2 = await run(['--is-encrypted', 'input.pdf'], { 'input.pdf': new Uint8Array(await readFile(await file2.path())) })
   assert.notEqual(probe2.exitCode, 0)
 
+  // A correct opening password is not an owner credential on a restricted PDF.
+  const mixed = await encrypt(plainBytes, {
+    userPassword: 'Opening-Only', ownerPassword: 'Document-Owner',
+    permissions: { print: 'none', extract: false }
+  })
+  await page.locator('#file').setInputFiles({ name: 'mixed.pdf', mimeType:'application/pdf', buffer:Buffer.from(mixed.bytes) })
+  await page.locator('#lock-state').filter({hasText:'Password required to open'}).waitFor()
+  await page.locator('#pass').fill('Opening-Only')
+  await page.locator('#run').click()
+  await page.locator('#status').filter({hasText:'owner password is required'}).waitFor()
+  assert.equal(await page.locator('#result').isHidden(), true)
+  await page.locator('#pass').fill('Document-Owner')
+  await page.locator('#run').click()
+  await page.locator('#result').waitFor({state:'visible'})
   assert.deepEqual(errors, [])
   assert.ok(requests.every(u => u.startsWith(home.origin + '/') || u.startsWith('data:') || u.startsWith('blob:')))
   await page.close()
