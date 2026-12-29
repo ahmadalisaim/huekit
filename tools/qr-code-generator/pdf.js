@@ -60,8 +60,10 @@ export async function buildSheet({output,ink,layout='single',paper='a4',caption=
 export function placeOnPage({box,rotation=0},position,requested){
   const r=((rotation%360)+360)%360,turned=r===90||r===270
   const vw=turned?box.height:box.width,vh=turned?box.width:box.height
-  const s=Math.max(18,Math.min(requested,vw-2*STAMP_MARGIN,vh-2*STAMP_MARGIN))
-  const left=STAMP_MARGIN,right=vw-STAMP_MARGIN-s,bottom=STAMP_MARGIN,top=vh-STAMP_MARGIN-s
+  if (!(vw >= 18 && vh >= 18)) throw Error('A selected page is too small to stamp a readable code.')
+  const margin=Math.max(0,Math.min(STAMP_MARGIN,(vw-18)/2,(vh-18)/2))
+  const s=Math.min(requested,vw-2*margin,vh-2*margin)
+  const left=margin,right=vw-margin-s,bottom=margin,top=vh-margin-s
   const [vx,vy]=position==='bottom-left'?[left,bottom]:position==='top-left'?[left,top]:position==='top-right'?[right,top]:position==='center'?[(vw-s)/2,(vh-s)/2]:[right,bottom]
   const w=box.width,h=box.height
   const [px,py]=r===90?[w-vy-s,vx]:r===180?[w-vx-s,h-vy-s]:r===270?[vy,h-vx-s]:[vx,vy]
@@ -76,6 +78,8 @@ export async function stampPdf(file,{output,ink,position='bottom-right',size='me
   try{doc=await lib.PDFDocument.load(await file.arrayBuffer(),{updateMetadata:false})}
   catch(e){throw Error(/encrypt/i.test(e?.message||'')?'This PDF is password-protected. Remove its password, then try again.':'Could not read this PDF. Choose a different file.')}
   if(doc.isEncrypted)throw Error('This PDF is password-protected. Remove its password, then try again.')
+  const n=lib.PDFName.of
+  if(doc.context.enumerateIndirectObjects().some(([,x])=>x instanceof lib.PDFDict && (x.has(n('ByteRange'))||String(x.get(n('Type')))==='/Sig'||String(x.get(n('FT')))==='/Sig')))throw Error('Choose an unsigned PDF. Stamping would invalidate its digital signature.')
   let all;try{all=doc.getPages()}catch{throw Error('Could not read this PDF. Choose a different file.')}
   if(!all.length)throw Error('This PDF has no pages.')
   const chosen=pages==='all'?all:pages==='last'?[all[all.length-1]]:[all[0]]

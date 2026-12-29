@@ -95,13 +95,13 @@ form.addEventListener('submit',e=>e.preventDefault());form.addEventListener('inp
 function chooseStamp(file){
   if(!file)return
   const isPdf=file.type==='application/pdf'||(!file.type&&/\.pdf$/i.test(file.name))
-  if(!isPdf){say('Choose a PDF file.',true);return}
-  if(!file.size||file.size>STAMP_LIMIT){say('Choose a PDF up to 100 MB.',true);return}
+  if(!isPdf){clearStamp();syncPdf();say('Choose a PDF file.',true);return}
+  if(!file.size||file.size>STAMP_LIMIT){clearStamp();syncPdf();say('Choose a PDF up to 100 MB.',true);return}
   stampFile=file;stampGen++;stampInfo.textContent=file.name+' · '+(file.size<1048576?Math.max(1,Math.round(file.size/1024))+' KB':(file.size/1048576).toFixed(1)+' MB');syncPdf()
 }
 function clearStamp(){stampFile=null;stampGen++;stampInput.value='';stampInfo.textContent='Up to 100 MB. Your original stays unchanged.'}
 stampInput.addEventListener('change',()=>{const f=stampInput.files[0];stampInput.value='';chooseStamp(f)})
-bindDropzone($('#stamp-drop'),files=>{if(files.length>1){say('Choose one PDF at a time.',true);return}chooseStamp(files[0])},{disabled:()=>pdfBusy})
+bindDropzone($('#stamp-drop'),files=>{if(files.length>1){clearStamp();syncPdf();say('Choose one PDF at a time.',true);return}chooseStamp(files[0])},{disabled:()=>pdfBusy})
 pdfForm.addEventListener('input',e=>{if(e.target!==stampInput)syncPdf()})
 pdfForm.addEventListener('submit',async e=>{
   e.preventDefault();if(!pdfReady())return

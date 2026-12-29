@@ -7,7 +7,7 @@ import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import {createRequire} from 'node:module'
 import {chromium} from 'playwright'
-import {PDFDocument,degrees,rgb} from 'pdf-lib'
+import {PDFDocument,PDFName,degrees,rgb} from 'pdf-lib'
 import {matrix,render,inks} from '../tools/qr-code-generator/engine.js'
 import {placeOnPage,stampPdf,STAMP_SIZES} from '../tools/qr-code-generator/pdf.js'
 const require=createRequire(import.meta.url)
@@ -44,6 +44,10 @@ const source=await sourcePdf()
   assert.equal(r.pages,4);assert.equal(r.total,4);assert.equal(r.file.name,'brief-qr.pdf')
   assert.equal((await PDFDocument.load(await r.file.arrayBuffer())).getPageCount(),4)
   await assert.rejects(stampPdf(new File([Buffer.from('%PDF-1.7 broken')],'x.pdf',{type:'application/pdf'}),{output,ink:inks.Black}),/Could not read this PDF/)
+  const signed=await PDFDocument.load(source);signed.catalog.set(PDFName.of('Fixture'),signed.context.register(signed.context.obj({Type:'Sig'})))
+  await assert.rejects(stampPdf(new File([await signed.save()],'signed.pdf'),{output,ink:inks.Black}),/unsigned PDF/)
+  const tiny=placeOnPage({box:{x:5,y:10,width:20,height:30}},'bottom-right',86);assert.ok(tiny.x>=5&&tiny.y>=10&&tiny.x+tiny.size<=25&&tiny.y+tiny.size<=40)
+  assert.throws(()=>placeOnPage({box:{x:0,y:0,width:16,height:40}},'center',86),/too small/)
   assert.equal(STAMP_SIZES.medium,86)
 }
 
@@ -95,8 +99,11 @@ try{
   await page.evaluate(()=>{const z=document.querySelector('#stamp-drop'),dt=new DataTransfer();dt.items.add(new File(['x'],'a.pdf',{type:'application/pdf'}));z.dispatchEvent(new DragEvent('dragenter',{dataTransfer:dt,bubbles:true,cancelable:true}))})
   assert.equal(await page.locator('#stamp-drop').evaluate(z=>z.classList.contains('over')),true)
   await page.evaluate(()=>document.querySelector('#stamp-drop').dispatchEvent(new DragEvent('dragleave',{bubbles:true})))
+  await page.locator('#stamp-file').setInputFiles({name:'previous.pdf',mimeType:'application/pdf',buffer:source})
+  await page.locator('#stamp-info').filter({hasText:'previous.pdf'}).waitFor()
   await page.locator('#stamp-file').setInputFiles({name:'notes.txt',mimeType:'text/plain',buffer:Buffer.from('hi')})
   await page.locator('#pdf-status.warn').filter({hasText:'Choose a PDF file.'}).waitFor()
+  assert.equal(await page.locator('#pdf-download').isDisabled(),true, 'Invalid replacement must not leave the previous private document selected')
   await page.locator('#stamp-file').setInputFiles({name:'brief.pdf',mimeType:'application/pdf',buffer:source})
   await page.locator('#stamp-info').filter({hasText:'brief.pdf'}).waitFor()
   await page.locator('[name="position"]').selectOption('top-left');await page.locator('[name="size"]').selectOption('large');await page.locator('[name="pages"]').selectOption('all')
