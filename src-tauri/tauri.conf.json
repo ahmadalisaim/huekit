@@ -1,6 +1,6 @@
 {
   "productName": "HueKit",
-  "version": "0.1.17",
+  "version": "0.1.18",
   "identifier": "io.github.ahmadalisaim.huekit",
   "build": {
     "beforeBuildCommand": "npm run desktop:frontend",
