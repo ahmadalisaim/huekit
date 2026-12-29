@@ -51,7 +51,7 @@ function validPassword() {
   const p = $('pass').value
   if (/[\x00-\x1f\x7f]/.test(p) || new TextEncoder().encode(p).length > 127) return false
   if (!inspected || !inspected.encrypted) return false
-  return inspected.needsPassword ? p.length > 0 : true
+  return p.length > 0
 }
 
 function updateUI() {
@@ -75,14 +75,14 @@ function updateUI() {
     pill.hidden = false
     pill.classList.remove('ok')
     pill.textContent = 'Password required to open'
-    $('pass-legend').textContent = 'Enter the opening password'
+    $('pass-legend').textContent = 'Enter the PDF password'
     $('pass').placeholder = 'Enter the current password'
   } else {
     pill.hidden = false
     pill.classList.remove('ok')
     pill.textContent = 'Encrypted with permission restrictions (no open password required)'
-    $('pass-legend').textContent = 'Owner password (optional)'
-    $('pass').placeholder = 'Leave blank to remove restrictions'
+    $('pass-legend').textContent = 'Enter the owner password'
+    $('pass').placeholder = 'Owner password required'
   }
 }
 
@@ -149,10 +149,10 @@ function inspectChosen() {
       if (!data.encrypted) {
         status('This PDF is already unlocked — no password is needed.')
       } else if (data.needsPassword) {
-        status('Enter the password for this PDF, then click Unlock PDF.')
+        status('Enter a valid password. Restricted PDFs require their owner password.')
         $('pass').focus()
       } else {
-        status('This PDF has permission restrictions. Click Unlock PDF to create an unrestricted copy.')
+        status('Enter the owner password to remove restrictions.')
       }
     },
     'Checking this file took too long. Try a smaller PDF.'
