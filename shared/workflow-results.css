@@ -40,3 +40,9 @@ html.dark .hk-result-chooser button{background:#342c47;color:#f5efff;border-colo
 html.dark .hk-result-chooser button .hk-choice-hint{color:#bfb4d6}
 html.dark .hk-result-chooser button:hover{background:#4b3b64;border-color:#ba9fe9}
 .hk-result-actions button:focus-visible,.hk-result-chooser button:focus-visible{outline:2px solid #8261d5;outline-offset:2px}
+@media(max-width:420px){
+  .hk-result-chooser .hk-result-choices{grid-template-columns:minmax(0,1fr)}
+  .hk-result-chooser .hk-result-choices button{box-sizing:border-box;min-width:0;display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:9px;row-gap:2px}
+  .hk-result-chooser .hk-result-choices button .hk-tool-ico{grid-column:1;grid-row:1 / span 2}
+  .hk-result-chooser .hk-result-choices button .hk-choice-label,.hk-result-chooser .hk-result-choices button .hk-choice-hint{grid-column:2;min-width:0;overflow-wrap:anywhere;white-space:normal}
+}
