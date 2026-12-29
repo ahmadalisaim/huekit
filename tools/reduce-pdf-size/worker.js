@@ -85,6 +85,22 @@ async function reduceJpegPhoto(stream,setting){
 
 // Re-encode large opaque FlateDecode RGB/Grayscale bitmaps (e.g., embedded PNG screenshots/scans)
 // as JPEG when strictly smaller. Skips images with transparency (SMask/Mask) or custom predictors.
+// Stop decoding at the declared pixel length. Do not materialize an
+// arbitrarily large inflated stream from a small malformed PDF image.
+async function inflateExact(raw,expected){
+  const reader=new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate')).getReader()
+  const bytes=new Uint8Array(expected)
+  let offset=0
+  try{
+    while(true){
+      const {value,done}=await reader.read()
+      if(done)return offset===expected?bytes:null
+      if(value.length>expected-offset){await reader.cancel();return null}
+      bytes.set(value,offset);offset+=value.length
+    }
+  }finally{reader.releaseLock()}
+}
+
 async function reduceFlatePhoto(stream,setting){
   if(typeof DecompressionStream==='undefined')return null
   const d=stream.dict,raw=stream.getContents()
@@ -93,8 +109,8 @@ async function reduceFlatePhoto(stream,setting){
   if(!components||!Number.isInteger(w)||!Number.isInteger(h)||w<=0||h<=0||w*h>12000000)return null
   let srcCanvas,outCanvas
   try{
-    const inflated=new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer())
-    if(inflated.length!==w*h*components)return null
+    const inflated=await inflateExact(raw,w*h*components)
+    if(!inflated)return null
     const rgba=new Uint8ClampedArray(w*h*4)
     if(components===3){
       for(let i=0,j=0;i<inflated.length;i+=3,j+=4){rgba[j]=inflated[i];rgba[j+1]=inflated[i+1];rgba[j+2]=inflated[i+2];rgba[j+3]=255}
@@ -160,25 +176,33 @@ self.onmessage=async({data:{file,level,engine}})=>{
       if(pageStreams.has(s)){const packed=await repack(s);if(packed)doc.context.assign(ref,packed);continue}
       if(levels[level]&&named(s.dict,'Subtype','Image'))photoCandidates.push([ref,s])
     }
-    // Process embedded images concurrently in small batches of 4 for faster throughput.
+    // Small images can run concurrently; large images run alone to avoid
+    // multiplying decoder/canvas memory usage in mobile and desktop WebViews.
     let photos=0
-    const CONCURRENCY=4
-    for(let i=0;i<photoCandidates.length;i+=CONCURRENCY){
-      const batch=photoCandidates.slice(i,i+CONCURRENCY)
-      self.postMessage({progress:`Optimizing images (${Math.min(i+batch.length,photoCandidates.length)} of ${photoCandidates.length})…`})
+    for(let i=0;i<photoCandidates.length;){
+      const batch=[]
+      let pixels=0
+      while(i<photoCandidates.length&&batch.length<4){
+        const candidate=photoCandidates[i]
+        const d=candidate[1].dict
+        const n=Math.max(1,asNumber(d,'Width')*asNumber(d,'Height'))
+        if(batch.length&&pixels+n>4000000)break
+        pixels+=n;batch.push(candidate);i++
+      }
+      self.postMessage({progress:'Optimizing images ('+i+' of '+photoCandidates.length+')…'})
       const results=await Promise.all(batch.map(([ref,s])=>reducePhoto(s,levels[level]).then(img=>[ref,img])))
       for(const [ref,img] of results){if(img){doc.context.assign(ref,img);photos++}}
     }
     self.postMessage({progress:'Packing PDF structure…'})
     let result=await doc.save({useObjectStreams:true,addDefaultPage:false,updateFieldAppearances:false})
 
-    // Optional lossless QPDF structural pass: removes unreferenced objects & applies level-9 Flate compression.
+    // Optional lossless QPDF structural pass: repackages objects without forcibly inflating every existing Flate stream.
     if(engine&&new URL(engine).origin===self.location.origin){
       try{
         self.postMessage({progress:'Removing unused objects & optimizing streams…'})
         const {optimize}=await import(/* @vite-ignore */engine)
-        const opt=await optimize(result,{objectStreams:'generate',recompressFlate:true,removeUnreferenced:true})
-        if(opt.bytes?.length&&opt.bytes.length<result.length)result=opt.bytes
+        const opt=await optimize(result,{objectStreams:'generate',recompressFlate:false,removeUnreferenced:true})
+        if(!opt.warnings?.length&&opt.bytes?.length&&opt.bytes.length<result.length)result=opt.bytes
       }catch{
         // Keep the pdf-lib output if QPDF optimization isn't applicable
       }

@@ -25,57 +25,71 @@ $('choose').onclick=()=>$('files').click();$('clear').onclick=()=>{items.forEach
 bindDropzone($('drop'),files=>void add(files),{disabled:()=>busy})
 $('workspace').addEventListener('input',invalidate)
 function settings(){return {mode:$('resize').value,width:$('w').valueAsNumber,height:$('h').valueAsNumber,percent:$('pct').valueAsNumber,lock:$('lock').checked,crop:['left','top','right','bottom'].map(id=>$(id).valueAsNumber),format:$('format').value,quality:$('quality').valueAsNumber}}
-async function runBatchTransform(list, s, onProgress) {
+// Bound both decoded image memory and queued output memory. A failed worker
+// is retired; remaining jobs can still be processed using the existing path.
+async function runBatchTransform(list, s, onResult) {
   const canOffscreen = typeof OffscreenCanvas !== 'undefined' && typeof createImageBitmap === 'function' && typeof Worker !== 'undefined'
-  if (!canOffscreen || list.length <= 1) {
-    const out = new Array(list.length)
-    for (let idx = 0; idx < list.length; idx++) {
-      onProgress(idx + 1)
-      try { out[idx] = { ok: await transform(list[idx].file, s, list[idx].type) } }
-      catch (e) { out[idx] = { error: e?.message || 'Cannot process this image.' } }
-    }
-    return out
+  const pool = []
+  const fallback = async item => {
+    try { return { ok: await transform(item.file, s, item.type) } }
+    catch (e) { return { error: e?.message || 'Cannot process this image.' } }
   }
-  const poolSize = Math.min(4, Math.max(2, navigator.hardwareConcurrency || 2), list.length)
-  const workers = Array.from({ length: poolSize }, () => new Worker(new URL('./worker.js', import.meta.url), { type: 'module' }))
-  const out = new Array(list.length)
-  let next = 0, finished = 0
-  const runWorker = w => new Promise(resolve => {
-    const dispatch = () => {
-      if (next >= list.length) { resolve(); return }
-      const idx = next++
-      const item = list[idx]
-      w.onmessage = ({ data }) => {
-        if (data.error) out[idx] = { error: data.error }
-        else out[idx] = { ok: { blob: data.blob, width: data.width, height: data.height } }
-        onProgress(++finished)
-        dispatch()
+  try {
+    if (canOffscreen && list.length > 1) {
+      for (let i=0; i<Math.min(2, list.length); i++) {
+        try { pool.push(new Worker(new URL('./worker.js', import.meta.url), { type: 'module' })) }
+        catch { break }
       }
-      w.onerror = () => {
-        out[idx] = { error: 'Cannot process this image.' }
-        onProgress(++finished)
-        dispatch()
-      }
-      w.postMessage({ id: idx, file: item.file, settings: s, providedType: item.type })
     }
-    dispatch()
-  })
-  try { await Promise.all(workers.map(runWorker)) }
-  finally { workers.forEach(w => w.terminate()) }
-  return out
+    const job = (w, id, item) => new Promise(resolve => {
+      let timer
+      const finish = result => {
+        clearTimeout(timer)
+        w.onmessage = w.onerror = w.onmessageerror = null
+        resolve(result)
+      }
+      const fail = () => {
+        w.terminate()
+        pool[pool.indexOf(w)] = null
+        finish(null)
+      }
+      w.onmessage = ({ data }) => {
+        if (data.id !== id) return
+        finish(data.error ? { error: data.error } : { ok: { blob: data.blob, width: data.width, height: data.height } })
+      }
+      w.onerror = fail
+      w.onmessageerror = fail
+      timer = setTimeout(fail, 60000)
+      try { w.postMessage({ id, file: item.file, settings: s, providedType: item.type }) }
+      catch { fail() }
+    })
+    for (let idx=0; idx<list.length;) {
+      const active = pool.filter(Boolean)
+      if (!active.length) {
+        onResult(idx, await fallback(list[idx]))
+        idx++
+        continue
+      }
+      const count = Math.min(active.length, list.length - idx)
+      const results = await Promise.all(active.slice(0,count).map((w, j) => job(w, idx+j, list[idx+j])))
+      for (let j=0; j<count; j++) onResult(idx+j, results[j] || await fallback(list[idx+j]))
+      idx += count
+    }
+  } finally { pool.forEach(w => w?.terminate()) }
 }
 $('run').onclick=async()=>{if(busy)return;busy=true;items.forEach(free);draw();$('error').textContent='';const s=settings(),used=new Set();let done=0,bytes=0
  try{
   $('status').textContent='Processing 0 of '+items.length+'…'
-  const results=await runBatchTransform(items,s,n=>{$('status').textContent='Processing '+n+' of '+items.length+'…'})
-  for(let idx=0;idx<items.length;idx++){
-   const i=items[idx],r=results[idx]
-   if(r.error){i.error=r.error;continue}
+  await runBatchTransform(items,s,(idx,r)=>{
+   const i=items[idx]
+   $('status').textContent='Processing '+(idx+1)+' of '+items.length+'…'
+   if(r.error){i.error=r.error;return}
    const out=r.ok
-   if(bytes+out.blob.size>100*MB){i.error='Batch output exceeds 100 MB; use fewer images or smaller dimensions.';continue}
+   if(bytes+out.blob.size>100*MB){i.error='Batch output exceeds 100 MB; use fewer images or smaller dimensions.';return}
    bytes+=out.blob.size;i.out=out;i.url=URL.createObjectURL(out.blob);i.name=outputName(i.file.name,out.blob.type,used);done++
-  }
- }finally{busy=false;draw();$('status').textContent=done+' of '+items.length+' ready. '+(done<items.length?'Check the messages beside your images.':'Choose a download below.')}}
+  })
+ }catch(e){$('error').textContent=e?.message||'Cannot process this batch.'}
+ finally{busy=false;draw();$('status').textContent=done+' of '+items.length+' ready. '+(done<items.length?'Check the messages beside your images.':'Choose a download below.')}}
 $('zip').onclick=async()=>{if(busy)return;busy=true;draw();try{const archive=Object.create(null);for(const i of items.filter(i=>i.out))archive[i.name]=new Uint8Array(await i.out.blob.arrayBuffer());const url=URL.createObjectURL(new Blob([zipSync(archive,{level:0})],{type:'application/zip'})),a=make('a','');a.href=url;a.download='huekit-images.zip';a.click();setTimeout(()=>URL.revokeObjectURL(url),60000)}catch{$('error').textContent='Could not create ZIP. Download images individually.'}finally{busy=false;draw()}}
 draw()
 registerWorkflowReceiver('image-toolkit',()=>!busy&&!items.length,async file=>{await add([file]);return items.some(i=>i.file===file)})

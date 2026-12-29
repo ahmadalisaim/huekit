@@ -7,7 +7,7 @@ const COPY_SVG='<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H
 const CHECK_SVG='<path d="M20 6 9 17l-5-5"/>'
 
 let image=null,mask=null,origMask=null,warmWorker=null,running=false,jobId=0,version=0,fileName='',showing='original',saving=false,output=null,outputToken=0
-let dragging=false,brushMode='off',brushing=false,maskDirty=false,maskGen=0,copyTimer=null
+let dragging=false,brushMode='off',brushing=false,lastBrushPoint=null,maskDirty=false,maskGen=0,copyTimer=null
 let cachedCutout=null,cachedCutoutKey=''
 
 const resultHost=document.createElement('div');$('save').parentElement.after(resultHost)
@@ -111,7 +111,7 @@ function refresh(){
   if(showing==='compare'&&mask){drawCompareSplit();return}
   const p=$('preview'),g=p.getContext('2d')
   if(showing==='cutout'&&mask){
-    const cut=composeCutout(true)
+    const cut=composeCutout(brushMode==='off')
     if(p.width!==cut.width)p.width=cut.width;if(p.height!==cut.height)p.height=cut.height
     g.clearRect(0,0,p.width,p.height);g.drawImage(cut,0,0);cut.width=cut.height=1;return
   }
@@ -124,16 +124,20 @@ function paintMask(e){
   const p=$('preview'),r=p.getBoundingClientRect()
   if(!r.width||!r.height)return
   const nx=(e.clientX-r.left)/r.width,ny=(e.clientY-r.top)/r.height
-  const box=$('trim').checked?trimBounds(mask,image.width,image.height):{x:0,y:0,w:image.width,h:image.height}
-  const mx=((box.x+nx*box.w)/image.width)*mask.width
-  const my=((box.y+ny*box.h)/image.height)*mask.height
+  // While refining, always show the complete untrimmed image. Coordinates
+  // therefore remain stable even as the foreground margins change.
+  const mx=nx*mask.width,my=ny*mask.height
   const radius=Number($('brush-size').value)
   const mg=mask.getContext('2d')
   mg.save()
   mg.globalCompositeOperation=brushMode==='erase'?'destination-out':'source-over'
   mg.fillStyle='rgba(0,0,0,1)'
+  mg.strokeStyle=mg.fillStyle
+  mg.lineWidth=2*radius;mg.lineCap='round'
+  if(lastBrushPoint){mg.beginPath();mg.moveTo(...lastBrushPoint);mg.lineTo(mx,my);mg.stroke()}
   mg.beginPath();mg.arc(mx,my,radius,0,Math.PI*2);mg.fill()
   mg.restore()
+  lastBrushPoint=[mx,my]
   maskDirty=true;maskGen++;invalidateCutoutCache()
   const cut=composeCutout(false)
   if(p.width!==cut.width)p.width=cut.width;if(p.height!==cut.height)p.height=cut.height
@@ -200,13 +204,13 @@ $('compare-slider').oninput=()=>{drawCompareSplit()}
 function setSplitFromPointer(e){const r=$('preview').getBoundingClientRect();if(!r.width)return;const pct=Math.max(0,Math.min(100,Math.round(((e.clientX-r.left)/r.width)*100)));$('compare-slider').value=String(pct);drawCompareSplit()}
 $('preview').addEventListener('pointerdown',e=>{
   if(showing==='compare'&&mask){dragging=true;$('preview').setPointerCapture(e.pointerId);setSplitFromPointer(e);return}
-  if(showing==='cutout'&&mask&&brushMode!=='off'){brushing=true;$('preview').setPointerCapture(e.pointerId);paintMask(e)}
+  if(showing==='cutout'&&mask&&brushMode!=='off'){brushing=true;lastBrushPoint=null;invalidateOutput();refresh();$('preview').setPointerCapture(e.pointerId);paintMask(e)}
 })
 $('preview').addEventListener('pointermove',e=>{
   if(dragging){setSplitFromPointer(e);return}
   if(brushing)paintMask(e)
 })
-const endPointer=()=>{dragging=false;if(brushing){brushing=false;prepareOutput()}}
+const endPointer=()=>{dragging=false;if(brushing){brushing=false;lastBrushPoint=null;prepareOutput();refresh()}}
 $('preview').addEventListener('pointerup',endPointer)
 $('preview').addEventListener('pointercancel',endPointer)
 

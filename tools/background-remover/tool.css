@@ -8,3 +8,4 @@
 .stage.brushing canvas{cursor:crosshair;touch-action:none}
 .copy-btn{display:inline-flex;align-items:center;gap:6px}
 .copy-ico{width:15px;height:15px;flex:none}
+:root.dark .refine-bar{background:var(--surface)}
