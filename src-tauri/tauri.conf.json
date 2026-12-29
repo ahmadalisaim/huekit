@@ -21,6 +21,7 @@
     ],
     "security": {
       "capabilities": [
+        { "identifier": "invoice-native-save", "webviews": ["main"], "permissions": ["allow-save-invoice-pdf"] },
         {
           "identifier": "window-theme",
           "windows": [

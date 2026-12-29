@@ -557,11 +557,16 @@ $('add-item').onclick = () => {
 $('load-sample').onclick = loadSample
 $('reset-form').onclick = initBlank
 
-downloadBtn.onclick = async () => {
+downloadBtn.onclick = async event => {
   if (busy) return
   setBusy(true)
   say('Creating PDF on this device…')
   try {
+    if (window.__huekitSaveInvoicePdf) {
+      const saved = await window.__huekitSaveInvoicePdf(event, generatePdf)
+      say(saved ? 'PDF saved.' : 'Save canceled. Your invoice is still here.')
+      return
+    }
     const file = await generatePdf()
     const url = URL.createObjectURL(file)
     const a = document.createElement('a')
@@ -574,7 +579,7 @@ downloadBtn.onclick = async () => {
     setTimeout(() => URL.revokeObjectURL(url), 60000)
     say(`Downloaded ${file.name}.`)
   } catch (err) {
-    say(err?.message || 'Could not create the PDF.', true)
+    say(err?.message || (typeof err === 'string' && err) || 'Could not create the PDF.', true)
   } finally {
     setBusy(false)
     handoff.refresh()

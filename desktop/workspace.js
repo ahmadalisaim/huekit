@@ -1,3 +1,4 @@
+import {installInvoiceSave} from './invoice-save.js'
 import {tools} from '../tools/catalog.js'
 import {init} from './shell.js'
 import './workspace.css'
@@ -14,6 +15,7 @@ if(embedded){
  document.documentElement.classList.add('hk-embedded')
  if(slug==='hue-pdf')document.documentElement.classList.add('hk-hue-editor')
  if(location.origin===parent.location.origin){
+  if(slug==='invoice-generator'&&location.origin==='https://tauri.localhost')installInvoiceSave()
   const emit=(type,detail)=>parent.dispatchEvent(new CustomEvent(type,{detail:{source:window,...detail}}))
   document.addEventListener('keydown',e=>shortcut(e,action=>emit('hk-desktop-key',{action})))
   document.addEventListener('click',e=>{const a=e.target.closest?.('a[href]');if(!a||a.hasAttribute('download'))return
